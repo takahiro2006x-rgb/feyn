@@ -15,7 +15,10 @@ import json
 
 from google.genai import types
 
+import ai_config
 import llm
+import llm_anthropic
+import llm_openai
 
 # ギャップの3類型
 GAP_TYPES = ['misconception', 'vague', 'missing_prerequisite']
@@ -165,7 +168,9 @@ def analyze_session(client, models, subject, difficulty, transcript_rows, existi
     prompt = build_analysis_prompt(subject, difficulty, transcript_rows, existing_topics)
 
     for model in models:
+        usage = None
         try:
+            provider = ai_config.provider_of_model(model)
             if model in groq_models:
                 # GroqはGeminiのようなスキーマ強制がないため、JSONモード＋プロンプト指示で近似する
                 resp = groq_client.chat.completions.create(
@@ -174,6 +179,12 @@ def analyze_session(client, models, subject, difficulty, transcript_rows, existi
                     response_format={'type': 'json_object'},
                 )
                 result = json.loads(resp.choices[0].message.content)
+                usage = (getattr(resp.usage, 'prompt_tokens', None), getattr(resp.usage, 'completion_tokens', None))                     if getattr(resp, 'usage', None) else None
+            elif provider in ('anthropic', 'openai'):
+                # Claude・OpenAI は JSON Schema でスキーマを強制する（Gemini の形のスキーマを変換して渡す）
+                module = llm_anthropic if provider == 'anthropic' else llm_openai
+                result, usage = module.generate_json(module.get_client(), model, prompt,
+                                                     llm.to_json_schema(ANALYSIS_SCHEMA))
             else:
                 config_kwargs = {
                     'response_mime_type': 'application/json',
@@ -187,8 +198,13 @@ def analyze_session(client, models, subject, difficulty, transcript_rows, existi
                     config=types.GenerateContentConfig(**config_kwargs),
                 )
                 result = json.loads(response.text)
+                usage = llm.gemini_usage(response)
             if on_attempt:
-                on_attempt(model, True)
+                # トークン数が分かるときだけ渡す（使用量の記録用）
+                if usage and any(v is not None for v in usage):
+                    on_attempt(model, True, usage)
+                else:
+                    on_attempt(model, True)
         except Exception as e:
             if on_attempt:
                 on_attempt(model, False)

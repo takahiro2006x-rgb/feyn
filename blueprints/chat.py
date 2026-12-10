@@ -44,6 +44,9 @@ def start():
     if photo_b64:
         if photo_mime not in ('image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'):
             return jsonify({'error': '対応していない画像形式です。写真（jpg/png等）を選んでください。'}), 400
+        # Claude・OpenAI は HEIC（iPhoneの写真の形式）を読めない
+        if core.AI_PROVIDER != 'gemini' and photo_mime in ('image/heic', 'image/heif'):
+            return jsonify({'error': 'この形式（HEIC）の写真は使えません。JPEGかPNGの写真を選んでください。'}), 400
         try:
             photo_bytes = base64.b64decode(photo_b64)
         except Exception:
@@ -100,7 +103,9 @@ def start():
         return jsonify({'error': limit_error, 'upgrade_required': True}), 403
 
     # 写真モードは画像を読める必要があるため、画像非対応のGroqにはフォールバックしない
-    models_to_try = core.GEMINI_MODELS if photo_bytes else core.ALL_MODELS
+    models_to_try = core.vision_models() if photo_bytes else core.ALL_MODELS
+    # 同じ科目でも「今回の会話」を後から識別できるよう、開始ごとに新しいIDを振る（AIの呼び出しの記録にも付ける）
+    conv_id = uuid.uuid4().hex[:12]
 
     response   = None
     used_model = None
@@ -113,10 +118,10 @@ def start():
             else:
                 response = chat.send_message(kickoff)
             used_model = model
-            core.log_api_call(model, 'start', True)
+            core.log_api_call(model, 'start', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:
-            core.log_api_call(model, 'start', False)
+            core.log_api_call(model, 'start', False, conv_id=conv_id)
             kind = llm.classify_error(e)
             # 枠切れ(429)・過負荷(503)・モデルが見つからない(404)はモデル単位の問題なので次のモデルで再挑戦する
             if kind == llm.ERROR_QUOTA:
@@ -135,8 +140,6 @@ def start():
             return jsonify({'error': '本日のAPI利用上限に達しました。'}), 429
         return jsonify({'error': 'AIサーバーが混み合っています。少し待ってからもう一度試してください。'}), 503
 
-    # 同じ科目でも「今回の会話」を後から識別できるよう、開始ごとに新しいIDを振る
-    conv_id = uuid.uuid4().hex[:12]
     core.chat_sessions[session_key] = {
         'chat':        chat,
         'model':       used_model,
@@ -209,10 +212,10 @@ def chat():
     while True:
         try:
             response = sess['chat'].send_message(message)
-            core.log_api_call(sess['model'], 'chat', True)
+            core.log_api_call(sess['model'], 'chat', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:
-            core.log_api_call(sess['model'], 'chat', False)
+            core.log_api_call(sess['model'], 'chat', False, conv_id=conv_id)
             kind = llm.classify_error(e)
 
             # 過負荷はまず同じモデルで少し待って再試行する
@@ -416,7 +419,8 @@ def complete():
             core.client, core.ALL_MODELS, subject, difficulty,
             [{'role': r['role'], 'message': r['message']} for r in rows],
             existing_topics=[r['topic'] for r in topic_rows],
-            on_attempt=lambda model, ok: core.log_api_call(model, 'analysis', ok),
+            on_attempt=lambda model, ok, usage=None: core.log_api_call(
+                model, 'analysis', ok, usage=usage, conv_id=conv_id),
             groq_client=core.groq_client, groq_models=core.llm.GROQ_MODELS,
         )
         if analysis:
@@ -457,7 +461,8 @@ def hint():
         '答えそのものや説明は絶対に言わないでください。考えるきっかけになるキーワードを1〜2つだけ、'
         '短い言葉で提示してください（例:「浮力」「エネルギー保存」）。文章での説明はしないこと。'
     )
-    result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint')
+    result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint',
+                                conv_id=core.chat_sessions[session_key].get('conv_id'))
     if result is None:
         return jsonify({'error': 'ヒントを取得できませんでした。少し待ってからもう一度試してください。'}), 503
     return jsonify({'hint': result.strip()})
@@ -482,7 +487,8 @@ def reveal():
         '生徒からの質問に対して、高校生にも分かるように3〜4文程度で簡潔に説明してください。'
         '数式を書くときは必ずLaTeX記法にして、インラインは $ で、独立した式は $$ で囲んでください。'
     )
-    result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal')
+    result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal',
+                                conv_id=core.chat_sessions[session_key].get('conv_id'))
     if result is None:
         return jsonify({'error': '答えを取得できませんでした。少し待ってからもう一度試してください。'}), 503
     return jsonify({'answer': result.strip()})

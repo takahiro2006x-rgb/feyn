@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 
+import ai_config
 import db
 import gap_analyzer
 import llm
@@ -273,6 +274,12 @@ def init_db():
         db.add_column_if_missing(conn, 'schools', 'teacher_code TEXT')
         # 運営アカウントの印（先生の role とは別）。普通の登録では付かず、scripts/orgs.py で付ける
         db.add_column_if_missing(conn, 'users', 'is_operator INTEGER NOT NULL DEFAULT 0')
+        # AIの呼び出しの記録に、提供元・トークン数・どの会話かを足す（運営の画面で概算の費用を出すため）。
+        # 以前の記録は NULL のまま（費用の集計には入らない）
+        db.add_column_if_missing(conn, 'api_calls', 'provider TEXT')
+        db.add_column_if_missing(conn, 'api_calls', 'input_tokens INTEGER')
+        db.add_column_if_missing(conn, 'api_calls', 'output_tokens INTEGER')
+        db.add_column_if_missing(conn, 'api_calls', 'conv_id TEXT')
 
         # 3. よく使う検索のためのインデックス（追加のみ。IF NOT EXISTS なので何度実行しても安全）
         for index_sql in INDEXES:
@@ -299,6 +306,8 @@ INDEXES = [
     # 利用状況の計測: 期間での集計・本人のデータ削除
     'CREATE INDEX IF NOT EXISTS idx_events_created ON events (created_at)',
     'CREATE INDEX IF NOT EXISTS idx_events_user ON events (user_id)',
+    # AIの呼び出しの記録: 期間での費用の集計
+    'CREATE INDEX IF NOT EXISTS idx_api_calls_created ON api_calls (created_at)',
     # 先生コードは組織ごとに1つ（NULL は何個あってもよい）
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_schools_teacher_code ON schools (teacher_code)',
 ]
@@ -335,20 +344,39 @@ client = genai.Client(api_key=os.environ.get('GEMINI_API_KEY'))
 # 上限に達したら次のモデルへ自動で切り替える。
 # gemini-2.0-flash / 2.0-flash-lite は提供終了日（最短 2026-06-01）を過ぎたので外した。
 # 提供終了の予定は https://ai.google.dev/gemini-api/docs/deprecations で確認できる
-GEMINI_MODELS = [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-]
+# 並びは ai_config.DEFAULT_MODELS['gemini']（AI_MODELS_GEMINI で差し替えられる）
+GEMINI_MODELS = ai_config.models_for('gemini')
+
+# --- 使うAIの提供元（環境変数 AI_PROVIDER: gemini / anthropic / openai。初期値は gemini） ---
+# 提供元ごとのモデルの並びは ai_config.py（AI_MODELS_<提供元> で差し替えられる）
+AI_PROVIDER = ai_config.provider()
+PROVIDER_MODELS = GEMINI_MODELS if AI_PROVIDER == 'gemini' else ai_config.models_for(AI_PROVIDER)
 
 # --- Groq クライアント（任意。GROQ_API_KEY未設定なら使わない） ---
+# Groq は AI_PROVIDER=gemini のときだけ、最後の予備として使う。
+# Anthropic・OpenAI に切り替えたとき（未成年に公開するとき）は使わない（未成年向けの条件がはっきりしないため）。
+# そのときの切り替えは、同じ提供元のモデルの間だけで行う
 _groq_api_key = os.environ.get('GROQ_API_KEY')
 groq_client = None
-if _groq_api_key:
+if _groq_api_key and AI_PROVIDER == 'gemini':
     import groq
     groq_client = groq.Groq(api_key=_groq_api_key)
 
-# Gemini全モデルの枠が尽きたときの最終フォールバックとしてGroqを末尾に追加
-ALL_MODELS = GEMINI_MODELS + (llm.GROQ_MODELS if groq_client else [])
+def model_chain(provider_name, groq_available):
+    """使う順のモデルの一覧。Groq を足すのは gemini のときだけ（同じ提供元の中で切り替える）"""
+    models = GEMINI_MODELS if provider_name == 'gemini' else ai_config.models_for(provider_name)
+    if provider_name == 'gemini' and groq_available:
+        models = models + llm.GROQ_MODELS
+    return list(models)
+
+
+# 使う順のモデルの一覧（全部の会話・ヒント・答え・分析で、この順に試す）
+ALL_MODELS = model_chain(AI_PROVIDER, groq_client is not None)
+
+
+def vision_models():
+    """写真モードで使えるモデル（画像を読めない Groq は除く）"""
+    return [m for m in ALL_MODELS if m not in llm.GROQ_MODELS]
 
 # --- Stripe（課金） ---
 import stripe  # noqa: E402
@@ -361,13 +389,17 @@ def create_chat(model, instruction, history=None):
     return llm.create_chat(client, groq_client, model, instruction, history=history)
 
 
-def log_api_call(model, endpoint, success):
-    """先生ダッシュボードでの無料枠使用量確認のため、Gemini呼び出しの成否を記録する"""
+def log_api_call(model, endpoint, success, usage=None, conv_id=None):
+    """AIの呼び出しを1回記録する（成否・提供元・入力と出力のトークン数・どの会話か）。
+    運営の画面で、使用量と提供元ごとの概算の費用を見るために使う。usage は (入力, 出力)"""
+    input_tokens, output_tokens = usage if usage else (None, None)
     try:
         with get_db() as conn:
             conn.execute(
-                'INSERT INTO api_calls (model, endpoint, success) VALUES (?, ?, ?)',
-                (model, endpoint, 1 if success else 0)
+                'INSERT INTO api_calls (model, endpoint, success, provider, input_tokens, output_tokens, conv_id) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                (model, endpoint, 1 if success else 0, ai_config.provider_of_model(model),
+                 input_tokens, output_tokens, conv_id)
             )
             conn.commit()
     except Exception:
@@ -827,14 +859,14 @@ def get_lives_status(user_id):
     }
 
 
-def generate_once(instruction, message, endpoint_name):
+def generate_once(instruction, message, endpoint_name, conv_id=None):
     """ヒント・答え表示など、1回だけの単発応答をフォールバックチェーンで取得する
     （メインの対話セッションの履歴には残さない）"""
     for model in ALL_MODELS:
         try:
             chat = create_chat(model, instruction)
             response = chat.send_message(message)
-            log_api_call(model, endpoint_name, True)
+            log_api_call(model, endpoint_name, True, usage=llm.usage_of(response), conv_id=conv_id)
             return response.text or ''
         except Exception as e:
             log_api_call(model, endpoint_name, False)

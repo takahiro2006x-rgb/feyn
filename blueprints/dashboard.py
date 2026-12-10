@@ -17,6 +17,7 @@ from flask import Blueprint, Response, jsonify, request
 from werkzeug.security import generate_password_hash
 
 import core
+import safety
 import schools
 import tutoring
 from blueprints.school import can_open_dashboard, load_viewer
@@ -427,6 +428,49 @@ def operator_ai_costs():
         return jsonify({'error': '権限がありません'}), 403
     days = request.args.get('days', 30, type=int) or 30
     return jsonify(core.compute_ai_costs(days=days))
+
+
+def _operator_or_error():
+    viewer = load_viewer()
+    if not viewer:
+        return (jsonify({'error': 'ログインしてください'}), 401), None
+    if not viewer['is_operator']:
+        return (jsonify({'error': '権限がありません'}), 403), None
+    return None, viewer
+
+
+@dashboard_bp.route('/api/operator/safety-flags')
+def operator_safety_flags():
+    """要確認の会話（見守り）の一覧。?all=1 で確認済みも含める。運営アカウントだけ。
+    会話の中身はここでは返さない（開くときは /api/dashboard/student/<id>/history/messages。閲覧の記録が残る）"""
+    error, _ = _operator_or_error()
+    if error:
+        return error
+    include_reviewed = request.args.get('all') == '1'
+    flags = []
+    for r in safety.list_flags(include_reviewed=include_reviewed):
+        flags.append({
+            'id': r['id'], 'kind': r['kind'], 'label': safety.KIND_LABELS.get(r['kind'], r['kind']),
+            'endpoint': r['endpoint'], 'at': core.to_jst_str(r['created_at']),
+            'student_id': r['user_id'],
+            'student_name': r['student_name'] or f"（削除済み #{r['user_id']}）",
+            'school_name': None if r['school_code'] == 'DEFAULT' else r['school_name'],
+            'conv_id': r['conv_id'],
+            'reviewed_at': core.to_jst_str(r['reviewed_at']), 'reviewer_name': r['reviewer_name'],
+        })
+    return jsonify({'flags': flags, 'open_count': safety.open_count()})
+
+
+@dashboard_bp.route('/api/operator/safety-flags/<int:flag_id>/review', methods=['POST'])
+def operator_review_safety_flag(flag_id):
+    """要確認を確認済みにする（同じ会話の要確認はまとめて）。運営アカウントだけ"""
+    error, viewer = _operator_or_error()
+    if error:
+        return error
+    count = safety.review(flag_id, viewer['id'])
+    if not count:
+        return jsonify({'error': '見つからないか、すでに確認済みです'}), 404
+    return jsonify({'ok': True, 'reviewed': count, 'open_count': safety.open_count()})
 
 
 @dashboard_bp.route('/api/operator/access-logs')

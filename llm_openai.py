@@ -15,7 +15,8 @@ from types import SimpleNamespace
 MAX_COMPLETION_TOKENS = 16000   # 推論のトークンも含むので小さくしすぎない
 REASONING_EFFORT = 'low'        # 会話は速さ優先
 
-REFUSAL_REPLY = 'ごめん、その話にはぼくは答えられないんだ。勉強の話に戻ろう！さっきの説明の続きを聞かせて？'
+# 【見守り:断り】は、運営の「要確認の会話」に記録するための目印（safety.py が取り除いてから生徒に見せる）
+REFUSAL_REPLY = 'ごめん、その話にはぼくは答えられないんだ。勉強の話に戻ろう！さっきの説明の続きを聞かせて？【見守り:断り】'
 
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/gif', 'image/webp'}
 

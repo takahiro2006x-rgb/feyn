@@ -18,6 +18,7 @@ import db
 import gap_analyzer
 import llm
 import report
+import safety
 import tutoring
 
 load_dotenv()
@@ -252,6 +253,20 @@ def init_db():
             )
         ''')
 
+        # 見守り: AIの安全のルールが働いた会話（要確認）。種類・日時・生徒・会話の識別子だけで、本文は入れない（safety.py）
+        conn.execute(f'''
+            CREATE TABLE IF NOT EXISTS safety_flags (
+                id {pk},
+                user_id INTEGER NOT NULL,
+                conv_id TEXT,
+                kind TEXT NOT NULL,
+                endpoint TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at TIMESTAMP,
+                reviewed_by INTEGER
+            )
+        ''')
+
         # 2. 全テーブルが存在する状態で、あとから追加したカラムをマイグレーションする
         db.add_column_if_missing(conn, 'users', "role TEXT NOT NULL DEFAULT 'student'")
         db.add_column_if_missing(conn, 'users', 'security_question TEXT')
@@ -323,6 +338,8 @@ INDEXES = [
     'CREATE INDEX IF NOT EXISTS idx_events_user ON events (user_id)',
     # AIの呼び出しの記録: 期間での費用の集計
     'CREATE INDEX IF NOT EXISTS idx_api_calls_created ON api_calls (created_at)',
+    # 見守り: まだ確認していない要確認の数・一覧
+    'CREATE INDEX IF NOT EXISTS idx_safety_flags_reviewed ON safety_flags (reviewed_at)',
     # 先生コードは組織ごとに1つ（NULL は何個あってもよい）
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_schools_teacher_code ON schools (teacher_code)',
 ]
@@ -802,6 +819,7 @@ USER_DATA_TABLES = [
     ('topic_progress',    'user_id'),
     ('assignments',       'student_id'),
     ('events',            'user_id'),
+    ('safety_flags',      'user_id'),
 ]
 
 
@@ -964,7 +982,7 @@ def get_last_feyn_message(session_key):
     history = sess['chat'].get_history()
     for h in reversed(history):
         if h['role'] == 'model':
-            return h['message']
+            return safety.strip(h['message'])
     return None
 
 

@@ -41,8 +41,9 @@
     button { cursor: pointer; }
 
     .theme-toggle {
-      position: fixed; top: 16px; right: 16px;
-      min-height: 40px; padding: 4px 16px;
+      /* fixed だと、スマホで長い登録フォームをスクロールしたとき入力欄に重なるため、ページといっしょに流す */
+      position: absolute; top: 16px; right: 16px;
+      min-height: 44px; padding: 4px 16px;
       border: 1px solid var(--rule); border-radius: var(--r-md);
       background: var(--paper); color: var(--ink);
       font-size: 14px; font-weight: 700;
@@ -123,12 +124,12 @@
 
     .toggle { text-align: center; font-size: 14px; color: var(--ink-soft); }
     .toggle-link {
-      border: none; background: none; padding: 4px;
+      min-height: 44px; border: none; background: none; padding: 4px 8px;
       color: var(--ink); font-size: 14px; font-weight: 900;
       text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 2px; text-underline-offset: 4px;
     }
     .link-btn {
-      align-self: center; min-height: 36px; padding: 4px 8px;
+      align-self: center; min-height: 44px; padding: 4px 8px;
       border: none; background: none;
       font-size: 14px; font-weight: 700; color: var(--ink-soft); text-decoration: underline;
     }
@@ -140,6 +141,7 @@
     }
     @media (prefers-reduced-motion: reduce) { .submit-btn { transition: none; } }
   </style>
+  <link rel="icon" href="/icons/icon-192.png">
 </head>
 <body>
   <button class="theme-toggle" id="themeToggle" type="button">ダークモード</button>
@@ -427,10 +429,12 @@
       els.submitBtn.disabled = true;
 
       try {
-        if (mode === 'login')   await doLogin();
-        if (mode === 'signup')  await doSignup();
-        if (mode === 'forgot1') await doForgot1();
-        if (mode === 'forgot2') await doForgot2();
+        // 1回押したら1つだけ動かす（forgot1 のあとに forgot2 まで続けて動き、
+        // 「答えを入力してください」が先に出てしまっていた）
+        if (mode === 'login')        await doLogin();
+        else if (mode === 'signup')  await doSignup();
+        else if (mode === 'forgot1') await doForgot1();
+        else if (mode === 'forgot2') await doForgot2();
       } finally {
         els.submitBtn.disabled = false;
       }
@@ -500,7 +504,15 @@
 
       els.successMsg.textContent   = 'パスワードをリセットしました！';
       els.successMsg.style.display = 'block';
-      setTimeout(() => setMode('login'), 1500);
+      setTimeout(() => {
+        // ログインの画面に戻ったあとも、変わったことが分かるように残す
+        setMode('login');
+        els.emailInput.value         = forgotEmail;
+        els.passwordInput.value      = '';
+        els.successMsg.textContent   = 'パスワードを変更しました。新しいパスワードでログインしてください。';
+        els.successMsg.style.display = 'block';
+        els.passwordInput.focus();
+      }, 1500);
     }
 
     // ===== Enterキー =====

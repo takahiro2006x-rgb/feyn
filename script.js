@@ -794,7 +794,9 @@ function showResult(result) {
   resultCard.scrollTop = 0;
   const closeBtn = document.getElementById('resultClose');
   closeBtn.addEventListener('click', closeResult);
-  closeBtn.focus();
+  // 閉じるボタンにフォーカスを移すとき、カードが一番下までスクロールされて
+  // 上の見出し（クリアしたこと・理解度）が見えなくならないようにする
+  closeBtn.focus({ preventScroll: true });
   // メーターが0から伸びるように、表示した次のフレームで幅を入れる
   requestAnimationFrame(() => requestAnimationFrame(() => {
     resultCard.querySelectorAll('.result-meter-fill').forEach(el => { el.style.width = `${el.dataset.width}%`; });

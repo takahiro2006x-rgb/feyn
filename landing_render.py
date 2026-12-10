@@ -50,14 +50,28 @@ def apply_billing(page, enabled):
     return BILLING_BLOCK.sub(lambda m: m.group('off') or '', page)
 
 
-def render_landing(billing_enabled=None):
-    """LPのHTML。相談の欄（CONTACT:START〜END）と、有料プランの案内（BILLING:START〜END）を設定に合わせて差し替える。
-    billing_enabled を省くと、環境変数 BILLING_ENABLED を読む"""
+# 「会話の内容は外部のAIサービス（…）に送られます」の（…）に入れる名前。AI_PROVIDER に合わせる
+AI_SERVICE_NAMES = {
+    'gemini':    'Google Gemini、Groq',
+    'anthropic': 'Anthropic の Claude',
+    'openai':    'OpenAI',
+}
+AI_SERVICE_BLOCK = re.compile(r'<!-- AI_SERVICE:START -->.*?<!-- AI_SERVICE:END -->', re.S)
+
+
+def render_landing(billing_enabled=None, ai_provider=None):
+    """LPのHTML。相談の欄（CONTACT:START〜END）・有料プランの案内（BILLING:START〜END）・
+    送り先のAIサービスの名前（AI_SERVICE:START〜END）を設定に合わせて差し替える。
+    省いた設定は、環境変数（BILLING_ENABLED・AI_PROVIDER）を読む"""
+    import ai_config
     if billing_enabled is None:
-        import ai_config
         billing_enabled = ai_config.billing_enabled()
+    if ai_provider is None:
+        ai_provider = ai_config.provider()
     with open(LANDING_PATH, encoding='utf-8') as f:
         page = apply_billing(f.read(), billing_enabled)
+    name = html.escape(AI_SERVICE_NAMES.get(ai_provider, '外部のAIサービス'))
+    page = AI_SERVICE_BLOCK.sub(lambda m: name, page)
     email = contact_email()
     start, end = page.find(CONTACT_START), page.find(CONTACT_END)
     if email and start != -1 and end != -1:

@@ -24,7 +24,7 @@ def index():
 def landing_page():
     # ログイン中でもLPを見られるようにする（LP側でログイン状態に応じてCTAを出し分ける）
     # 相談ボタンの欄だけ、CONTACT_EMAIL に合わせて差し替える（landing_render.py）
-    return Response(landing_render.render_landing(billing_enabled=core.BILLING_ENABLED), mimetype='text/html')
+    return Response(landing_render.render_landing(billing_enabled=core.BILLING_ENABLED, ai_provider=core.AI_PROVIDER), mimetype='text/html')
 
 
 @pages_bp.route('/tokushoho')

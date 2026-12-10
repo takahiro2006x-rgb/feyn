@@ -133,7 +133,7 @@ def start():
             core.log_api_call(model, 'start', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:
-            core.log_api_call(model, 'start', False, conv_id=conv_id)
+            core.log_api_call(model, 'start', False, conv_id=conv_id, error=e)
             kind = llm.classify_error(e)
             # 枠切れ(429)・過負荷(503)・モデルが見つからない(404)はモデル単位の問題なので次のモデルで再挑戦する
             if kind == llm.ERROR_QUOTA:
@@ -229,7 +229,7 @@ def chat():
             core.log_api_call(sess['model'], 'chat', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:
-            core.log_api_call(sess['model'], 'chat', False, conv_id=conv_id)
+            core.log_api_call(sess['model'], 'chat', False, conv_id=conv_id, error=e)
             kind = llm.classify_error(e)
 
             # 過負荷はまず同じモデルで少し待って再試行する
@@ -434,8 +434,8 @@ def complete():
             core.client, core.ALL_MODELS, subject, difficulty,
             [{'role': r['role'], 'message': r['message']} for r in rows],
             existing_topics=[r['topic'] for r in topic_rows],
-            on_attempt=lambda model, ok, usage=None: core.log_api_call(
-                model, 'analysis', ok, usage=usage, conv_id=conv_id),
+            on_attempt=lambda model, ok, usage=None, error=None: core.log_api_call(
+                model, 'analysis', ok, usage=usage, conv_id=conv_id, error=error),
             groq_client=core.groq_client, groq_models=core.llm.GROQ_MODELS,
         )
         if analysis:

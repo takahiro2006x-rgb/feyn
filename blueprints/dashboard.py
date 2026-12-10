@@ -444,6 +444,15 @@ def _operator_or_error():
     return None, viewer
 
 
+@dashboard_bp.route('/api/operator/ai-alerts')
+def operator_ai_alerts():
+    """AIの呼び出しで、運営がすぐ対応すべきこと（今はクレジット切れだけ）。運営アカウントだけ"""
+    error, _ = _operator_or_error()
+    if error:
+        return error
+    return jsonify({'credit': core.recent_credit_errors(hours=24)})
+
+
 @dashboard_bp.route('/api/operator/testers')
 def operator_testers():
     """テスター（〜@feyn.test）ごとの使い方と、全体の数字。運営アカウントだけ。会話の本文は含めない"""

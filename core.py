@@ -4,6 +4,7 @@
 Flaskのルート定義は持たない。blueprints/ 配下の各Blueprintと app.py がここを import して使う。
 """
 import base64
+import logging
 import os
 import re
 import threading
@@ -20,6 +21,8 @@ import llm
 import report
 import safety
 import tutoring
+
+_ai_logger = logging.getLogger('feyn.ai')
 
 load_dotenv()
 
@@ -304,6 +307,8 @@ def init_db():
         db.add_column_if_missing(conn, 'api_calls', 'input_tokens INTEGER')
         db.add_column_if_missing(conn, 'api_calls', 'output_tokens INTEGER')
         db.add_column_if_missing(conn, 'api_calls', 'conv_id TEXT')
+        # 失敗したときのエラーの種類（llm.classify_error。クレジット切れを運営の画面で知らせるため）
+        db.add_column_if_missing(conn, 'api_calls', 'error_kind TEXT')
         # 未成年の確認: 生まれた年と月（日は聞かない。年齢は保存せず毎回計算する）と、保護者の同意（18歳未満のとき）。
         # 既存のユーザーは NULL のまま。次のログインのときに一度だけ聞く（minors.py）
         db.add_column_if_missing(conn, 'users', 'birth_year INTEGER')
@@ -420,21 +425,61 @@ def create_chat(model, instruction, history=None):
     return llm.create_chat(client, groq_client, model, instruction, history=history)
 
 
-def log_api_call(model, endpoint, success, usage=None, conv_id=None):
+PROVIDER_NAMES = {'anthropic': 'Anthropic', 'openai': 'OpenAI', 'gemini': 'Google（Gemini）', 'groq': 'Groq'}
+
+
+def log_api_call(model, endpoint, success, usage=None, conv_id=None, error=None):
     """AIの呼び出しを1回記録する（成否・提供元・入力と出力のトークン数・どの会話か）。
-    運営の画面で、使用量と提供元ごとの概算の費用を見るために使う。usage は (入力, 出力)"""
+    運営の画面で、使用量と提供元ごとの概算の費用を見るために使う。usage は (入力, 出力)。
+    error（失敗したときの例外）を渡すと、エラーの種類も記録する。クレジット切れはログにも分かる形で出す"""
     input_tokens, output_tokens = usage if usage else (None, None)
+    provider = ai_config.provider_of_model(model)
+    error_kind = llm.classify_error(error) if (error is not None and not success) else None
+    if error_kind == llm.ERROR_CREDIT:
+        _ai_logger.error('%s のクレジット切れ（残高不足）: model=%s endpoint=%s。コンソールで残高を確かめ、クレジットを買い足してください',
+                         PROVIDER_NAMES.get(provider, provider), model, endpoint)
     try:
         with get_db() as conn:
             conn.execute(
-                'INSERT INTO api_calls (model, endpoint, success, provider, input_tokens, output_tokens, conv_id) '
-                'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                (model, endpoint, 1 if success else 0, ai_config.provider_of_model(model),
-                 input_tokens, output_tokens, conv_id)
+                'INSERT INTO api_calls (model, endpoint, success, provider, input_tokens, output_tokens, conv_id, error_kind) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                (model, endpoint, 1 if success else 0, provider,
+                 input_tokens, output_tokens, conv_id, error_kind)
             )
             conn.commit()
     except Exception:
         pass  # 記録の失敗が本来の処理を止めないようにする
+
+
+def recent_credit_errors(hours=24):
+    """直近 hours 時間のクレジット切れのエラー（運営の画面の知らせ用）。{'count', 'last_at', 'providers'}"""
+    since = datetime.now(timezone.utc) - timedelta(hours=hours)
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT provider, created_at FROM api_calls WHERE error_kind = ? ORDER BY id DESC LIMIT 500",
+            (llm.ERROR_CREDIT,)
+        ).fetchall()
+    recent = [r for r in rows if _as_utc(r['created_at']) and _as_utc(r['created_at']) >= since]
+    return {
+        'count': len(recent),
+        'last_at': _as_utc(recent[0]['created_at']).astimezone(JST).isoformat() if recent else None,  # 日本時間
+        'providers': sorted({PROVIDER_NAMES.get(r['provider'], r['provider']) for r in recent}),
+        'hours': hours,
+    }
+
+
+def _as_utc(value):
+    """created_at（SQLiteは文字列、Postgresはdatetime。どちらもUTC）を、タイムゾーン付きのdatetimeにする"""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except ValueError:
+            return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value
 
 
 # ========================================
@@ -1022,7 +1067,7 @@ def generate_once(instruction, message, endpoint_name, conv_id=None):
             log_api_call(model, endpoint_name, True, usage=llm.usage_of(response), conv_id=conv_id)
             return response.text or ''
         except Exception as e:
-            log_api_call(model, endpoint_name, False)
+            log_api_call(model, endpoint_name, False, conv_id=conv_id, error=e)
             if llm.classify_error(e) in llm.RETRYABLE_ON_NEXT_MODEL:
                 continue
             break

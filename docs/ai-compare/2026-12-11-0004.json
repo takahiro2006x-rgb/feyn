@@ -1,0 +1,182 @@
+{
+  "when": "2026-12-11 00:04",
+  "skipped": [],
+  "results": [
+    {
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "script": "物理・運動量保存",
+      "replies": [
+        "質量 $m$ の小球Aを、質量 $3m$ のなめらかな板Bの上端から初速度ゼロで滑らせるよ。\n板Bは質量 $M$ の小球Cとばね定数 $k$ のばねで繋がれていて、最初から水平な床上で静止してるんだ。\nAが板Bから水平に飛び出すときのAの速度を求めろって問題なんだけど、これ、どこで外力から系の内力に切り替えていいか全然わかんないんだよね。\nなんで全過程で水平方向の運動量が保存されないのか教えてよ。",
+        "「外から力がはたらかなければ」っていうのは分かるけどさ、この問題のどの部分に「外から力」がはたらいてるっていうの？\n床はなめらかで摩擦はないはずなのに、なんで水平方向の運動量が保存されない瞬間があるのか説明してよ。",
+        "「なんとなく」って、受験生としてそれ一番やばいやつじゃん！\n「速さが同じなら運動量も同じ」って言うけど、そもそも向きがあるベトナム…じゃなくてベクトル量でしょ？\nそれに、ぶつかる前後って具体的にどの瞬間のことを言ってるわけ？",
+        "えっと、今回は壁じゃなくて板Bと小球Cなんだよね。\nそれに「ひとまとまり」って言うけど、それだと具体的にどの物体とどの物体を含めて系として見ているのか分からないよ。\nその「ひとまとまり」の中には、どの力が内力として含まれて、どの力が外力として無視できることになってるの？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "質量 $m$ の小球Aを、質量 $3m$ のなめらかな板Bの上端から初速度ゼロで滑らせるよ。\n板Bは質量 $M$ の小球Cとばね定数 $k$ のばねで繋がれていて、最初から水平な床上で静止してるんだ。\nAが板Bから水平に飛び出すときのAの速度を求めろって問題なんだけど、これ、どこで外力から系の内力に切り替えていいか全然わかんないんだよね。\nなんで全過程で水平方向の運動量が保存されないのか教えてよ。"
+        },
+        {
+          "role": "user",
+          "message": "外から力がはたらかなければ、運動量は保存されると思う。"
+        },
+        {
+          "role": "feyn",
+          "message": "「外から力がはたらかなければ」っていうのは分かるけどさ、この問題のどの部分に「外から力」がはたらいてるっていうの？\n床はなめらかで摩擦はないはずなのに、なんで水平方向の運動量が保存されない瞬間があるのか説明してよ。"
+        },
+        {
+          "role": "user",
+          "message": "なんとなく、ぶつかる前と後で速さが同じなら、運動量も同じだから。"
+        },
+        {
+          "role": "feyn",
+          "message": "「なんとなく」って、受験生としてそれ一番やばいやつじゃん！\n「速さが同じなら運動量も同じ」って言うけど、そもそも向きがあるベトナム…じゃなくてベクトル量でしょ？\nそれに、ぶつかる前後って具体的にどの瞬間のことを言ってるわけ？"
+        },
+        {
+          "role": "user",
+          "message": "ボールと壁をひとまとまりで見れば、外から力がはたらかないので、全体の運動量は保存される。"
+        },
+        {
+          "role": "feyn",
+          "message": "えっと、今回は壁じゃなくて板Bと小球Cなんだよね。\nそれに「ひとまとまり」って言うけど、それだと具体的にどの物体とどの物体を含めて系として見ているのか分からないよ。\nその「ひとまとまり」の中には、どの力が内力として含まれて、どの力が外力として無視できることになってるの？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 200,
+          "character": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 107,
+          "character": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 112,
+          "character": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 135,
+          "character": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": false,
+      "analysis": null,
+      "input_tokens": 5449,
+      "output_tokens": 336,
+      "cost_yen": 0.37120499999999995
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "script": "数学・二次関数",
+      "replies": [],
+      "rows": [],
+      "scores": [],
+      "error": "ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+      "analysis_ok": false,
+      "analysis": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_yen": 0.0
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "script": "英語・仮定法過去",
+      "replies": [
+        "ねえテスト、仮定法でさ、こんな問題があったんだけど。\n\n\"If it had not been for your help, I (　　) the exam.\"\n選択肢に \"could succeed\" と \"could have succeeded\" があって、どっちを入れるかですっごい悩んだんだよね。\n\nこれ、どっちが正解で、なんでそうなるわけ？",
+        "「今の事実と反対のことを言う」かあ。\nでも問題文の最初 \"If it had not been for...\" って過去完了の形になってない？\nそれって「今の事実」の話なの？",
+        "え、じゃあ \"If it had not been for...\" って過去のことを表してるってこと？\nそれなら、後半のカッコの中も過去のことになるはずだよね。\n\n具体的にどうやって見分ければいいのか、その見分け方を説明してよ。",
+        ""
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "ねえテスト、仮定法でさ、こんな問題があったんだけど。\n\n\"If it had not been for your help, I (　　) the exam.\"\n選択肢に \"could succeed\" と \"could have succeeded\" があって、どっちを入れるかですっごい悩んだんだよね。\n\nこれ、どっちが正解で、なんでそうなるわけ？"
+        },
+        {
+          "role": "user",
+          "message": "仮定法過去は、今の事実と反対のことを言うときに使う。"
+        },
+        {
+          "role": "feyn",
+          "message": "「今の事実と反対のことを言う」かあ。\nでも問題文の最初 \"If it had not been for...\" って過去完了の形になってない？\nそれって「今の事実」の話なの？"
+        },
+        {
+          "role": "user",
+          "message": "過去形を使うから、過去のことを言っていると思う。"
+        },
+        {
+          "role": "feyn",
+          "message": "え、じゃあ \"If it had not been for...\" って過去のことを表してるってこと？\nそれなら、後半のカッコの中も過去のことになるはずだよね。\n\n具体的にどうやって見分ければいいのか、その見分け方を説明してよ。"
+        },
+        {
+          "role": "user",
+          "message": "形は過去形だけど、話している時点は今で、現実から距離をとる気持ちを過去形で表している。"
+        },
+        {
+          "role": "feyn",
+          "message": ""
+        }
+      ],
+      "scores": [
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 176,
+          "character": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 87,
+          "character": false,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 114,
+          "character": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 0,
+          "character": false,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": false,
+      "analysis": null,
+      "input_tokens": 5237,
+      "output_tokens": 182,
+      "cost_yen": 0.303915
+    }
+  ]
+}

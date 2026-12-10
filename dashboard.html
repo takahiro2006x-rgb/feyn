@@ -514,6 +514,44 @@
     .scope-error:empty { display: none; }
     .td-school { font-size: 14px; color: var(--ink-soft); white-space: nowrap; }
 
+    /* ===== 見守り（要確認の会話） ===== */
+    .safety-alert {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 12px 16px; background: var(--hint-bg);
+      border-left: 4px solid var(--meter); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+      font-size: 16px; font-weight: 700; color: var(--ink);
+    }
+    .safety-alert[hidden] { display: none; }
+    .safety-alert strong { font-size: 20px; font-weight: 900; }
+    .safety-row { padding: 12px 16px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
+    .safety-row:last-child { border-bottom: none; }
+    .safety-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 14px; }
+    .safety-kind { font-weight: 900; color: var(--ink); }
+    .safety-meta { color: var(--ink-soft); overflow-wrap: anywhere; }
+    .safety-done { font-size: 12px; color: var(--ink-soft); }
+    .safety-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .safety-convo { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--paper-2); border-radius: var(--r-sm); }
+    .safety-convo[hidden] { display: none; }
+    .safety-msg { font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .safety-msg b { color: var(--ink-soft); }
+    .safety-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--ink-soft); }
+
+    /* ===== テスター（運営アカウントだけ） ===== */
+    .tester-box { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+    .tester-box[hidden] { display: none; }
+    .tester-title { font-size: 16px; font-weight: 900; }
+    .tester-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .tester-tile { padding: 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+    .tester-tile .label { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+    .tester-tile .value { font-size: 24px; font-weight: 900; }
+    .tester-tile .sub { font-size: 12px; color: var(--ink-soft); }
+    .tester-box details summary { cursor: pointer; font-size: 14px; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+    .tester-table { overflow-x: auto; }
+    @media (max-width: 600px) {
+      .tester-box { padding: 16px; }
+      .tester-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     /* ===== 運営アカウントの閲覧の記録 ===== */
     .access-log { display: flex; flex-direction: column; }
     .access-row {
@@ -547,8 +585,24 @@
 
   <div class="container">
 
+    <!-- 運営アカウントだけ: 確認していない「要確認の会話」があるときに、いちばん上に件数を出す -->
+    <div class="safety-alert" id="safetyAlert" hidden role="status">
+      <span>要確認の会話が <strong id="safetyAlertCount">0</strong> 件あります</span>
+      <button class="scope-btn" id="safetyAlertBtn" type="button">確認する</button>
+    </div>
+
     <!-- 見ている範囲。先生: 自分の塾・学校（入っていなければ先生コードの入力）／運営: 組織の切り替え -->
     <section class="scope-bar" id="scopeBar" hidden aria-live="polite"></section>
+
+    <!-- 運営アカウントだけ: テスター（〜@feyn.test）全体の数字と、一人ずつの使い方（会話の本文は出さない） -->
+    <section class="tester-box" id="testerSection" hidden aria-labelledby="testerTitle">
+      <div class="tester-title" id="testerTitle">テスター（@feyn.test）</div>
+      <div class="tester-tiles" id="testerTiles"></div>
+      <details>
+        <summary>一人ずつ見る</summary>
+        <div class="tester-table" id="testerTable"></div>
+      </details>
+    </section>
 
     <!-- サマリーカード -->
     <div class="summary" id="summary">
@@ -598,6 +652,17 @@
     </div>
     <div class="table-wrap" id="tableWrap">
       <div class="loading">読み込み中...</div>
+    </div>
+
+    <!-- 運営アカウントだけ: 見守り（AIの安全のルールが働いた会話） -->
+    <div id="safetySection" hidden>
+      <div class="section-header">
+        <div class="section-title">要確認の会話（見守り）</div>
+        <label class="safety-toggle"><input type="checkbox" id="safetyShowAll"> 確認済みも表示</label>
+      </div>
+      <div class="table-wrap" id="safetyWrap">
+        <div class="loading">読み込み中...</div>
+      </div>
     </div>
 
     <!-- 運営アカウントだけ: AIの提供元ごとの使用量と概算の費用 -->
@@ -1090,14 +1155,15 @@
       renderTable(allStudents);
       loadMetrics();
       loadStumbleMap();
-      if (viewer.kind === 'operator') { loadAccessLogs(0); loadAiCosts(); }
+      if (viewer.kind === 'operator') { loadTesters(); loadSafetyFlags(); loadAccessLogs(0); loadAiCosts(); }
     }
 
     // ===== 見ている範囲 =====
     function renderScope(data) {
       const bar = document.getElementById('scopeBar');
       if (viewer.kind === 'operator') {
-        const options = [`<option value="">すべての組織（${(data.schools || []).reduce((n, sc) => n + sc.students, 0)}人）</option>`]
+        const options = [`<option value="">すべての組織（${(data.schools || []).reduce((n, sc) => n + sc.students, 0)}人）</option>`,
+                         `<option value="testers" ${scopeSchool === 'testers' ? 'selected' : ''}>テスター（@feyn.test）だけ</option>`]
           .concat((data.schools || []).map(sc => {
             const label = sc.is_default ? 'どこにも入っていない生徒' : sc.name;
             return `<option value="${sc.id}" ${String(sc.id) === String(scopeSchool) ? 'selected' : ''}>${escHtml(label)}（${Number(sc.students)}人）</option>`;
@@ -1155,6 +1221,124 @@
         btn.disabled = false;
       }
     }
+
+    // ===== テスター（運営アカウントだけ） =====
+    function testerTile(label, value, sub) {
+      return `<div class="tester-tile"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+    }
+
+    async function loadTesters() {
+      const section = document.getElementById('testerSection');
+      try {
+        const res = await fetch('/api/operator/testers');
+        const data = await res.json();
+        if (!res.ok) return;
+        section.hidden = false;
+        const s = data.summary;
+        document.getElementById('testerTiles').innerHTML =
+          testerTile('登録した人', `${Number(s.registered)}人`, `うち18歳未満 ${Number(s.minors)}人`) +
+          testerTile('1回でも完了', `${Number(s.completed_any)}人`, '') +
+          testerTile('別の日に2回目', `${Number(s.returned_another_day)}人`, '会話を始めた日が2日以上') +
+          testerTile('まだ使っていない', `${data.testers.filter(t => t.started === 0).length}人`, '');
+        const table = document.getElementById('testerTable');
+        if (data.testers.length === 0) {
+          table.innerHTML = '<div class="loading">まだテスターはいません（〜@feyn.test で登録した人）</div>';
+          return;
+        }
+        table.innerHTML = `
+          <table>
+            <thead><tr><th>テスター</th><th>18歳未満</th><th>登録日</th><th>始めた</th><th>完了</th><th>最後に使った日</th><th>別の日に2回目</th></tr></thead>
+            <tbody>${data.testers.map(t => `
+              <tr>
+                <td><a class="td-name" href="/dashboard/student/${Number(t.id)}" style="text-decoration:none;color:inherit;">
+                  <div class="td-name-main">${escHtml(t.name)}</div><div class="td-name-email">${escHtml(t.email)}</div></a></td>
+                <td>${t.minor === null ? '不明' : (t.minor ? 'はい' : '—')}</td>
+                <td class="td-date">${formatDate(t.registered_at)}</td>
+                <td>${Number(t.started)}回</td>
+                <td>${Number(t.completed)}回</td>
+                <td class="td-date">${t.last_active ? formatDateTime(t.last_active) : '未使用'}</td>
+                <td>${t.returned_another_day ? 'はい' : '—'}</td>
+              </tr>`).join('')}</tbody>
+          </table>`;
+      } catch (e) { /* 運営以外・読み込みの失敗では出さない */ }
+    }
+
+    // ===== 見守り（要確認の会話。運営アカウントだけ） =====
+    function updateSafetyAlert(count) {
+      document.getElementById('safetyAlert').hidden = !count;
+      document.getElementById('safetyAlertCount').textContent = Number(count);
+    }
+
+    async function loadSafetyFlags() {
+      const section = document.getElementById('safetySection');
+      const wrap = document.getElementById('safetyWrap');
+      section.hidden = false;
+      const all = document.getElementById('safetyShowAll').checked ? '?all=1' : '';
+      try {
+        const res = await fetch('/api/operator/safety-flags' + all);
+        const data = await res.json();
+        if (!res.ok) { wrap.innerHTML = `<div class="loading">${escHtml(data.error || '読み込みに失敗しました')}</div>`; return; }
+        updateSafetyAlert(data.open_count);
+        if (data.flags.length === 0) {
+          wrap.innerHTML = '<div class="loading">確認していない要確認の会話はありません</div>';
+          return;
+        }
+        wrap.innerHTML = data.flags.map(f => `
+          <div class="safety-row" data-id="${Number(f.id)}">
+            <div class="safety-head">
+              <span class="safety-kind">${escHtml(f.label)}</span>
+              <span class="safety-meta">${formatDateTime(f.at)}・${escHtml(f.student_name)}さん（#${Number(f.student_id)}${f.school_name ? '・' + escHtml(f.school_name) : ''}）</span>
+              ${f.reviewed_at ? `<span class="safety-done">${formatDateTime(f.reviewed_at)} に${escHtml(f.reviewer_name || '')}が確認済み</span>` : ''}
+            </div>
+            <div class="safety-actions">
+              ${f.conv_id ? `<button class="scope-btn safety-open" type="button" data-student="${Number(f.student_id)}" data-conv="${escHtml(f.conv_id)}">会話を見る</button>` : ''}
+              ${f.reviewed_at ? '' : `<button class="scope-btn safety-review" type="button" data-id="${Number(f.id)}">確認済みにする</button>`}
+            </div>
+            <div class="safety-convo" hidden></div>
+          </div>`).join('');
+        wrap.querySelectorAll('.safety-open').forEach(btn => btn.addEventListener('click', () => openSafetyConversation(btn)));
+        wrap.querySelectorAll('.safety-review').forEach(btn => btn.addEventListener('click', () => reviewSafetyFlag(btn)));
+      } catch (e) {
+        wrap.innerHTML = '<div class="loading">読み込みに失敗しました</div>';
+      }
+    }
+
+    // 会話を開く（運営の閲覧の記録に「会話ログの中身」として残る）
+    async function openSafetyConversation(btn) {
+      const box = btn.closest('.safety-row').querySelector('.safety-convo');
+      if (!box.hidden) { box.hidden = true; btn.textContent = '会話を見る'; return; }
+      box.hidden = false;
+      btn.textContent = '会話を閉じる';
+      box.innerHTML = '<div class="loading">読み込み中...</div>';
+      try {
+        const res = await fetch(`/api/dashboard/student/${btn.dataset.student}/history/messages?key=${encodeURIComponent(btn.dataset.conv)}`);
+        const data = await res.json();
+        if (!res.ok) { box.innerHTML = `<div class="loading">${escHtml(data.error || '読み込みに失敗しました')}</div>`; return; }
+        box.innerHTML = data.messages.map(m => `
+          <div class="safety-msg"><b>${m.role === 'user' ? '生徒' : 'Feyn'}:</b> ${escHtml(m.message)}</div>`).join('');
+      } catch (e) {
+        box.innerHTML = '<div class="loading">読み込みに失敗しました</div>';
+      }
+    }
+
+    async function reviewSafetyFlag(btn) {
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/operator/safety-flags/${btn.dataset.id}/review`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) { btn.disabled = false; btn.textContent = data.error || '確認済みにできませんでした'; return; }
+        updateSafetyAlert(data.open_count);
+        loadSafetyFlags();
+        loadAccessLogs(0);
+      } catch (e) {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('safetyShowAll').addEventListener('change', loadSafetyFlags);
+    document.getElementById('safetyAlertBtn').addEventListener('click', () => {
+      document.getElementById('safetySection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     // ===== AIの費用（運営アカウントだけ） =====
     function yen(n) {

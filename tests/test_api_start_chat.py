@@ -21,7 +21,8 @@ def test_start_succeeds_and_returns_session_key(student_client):
     assert data['session_key'].endswith('_物理')
 
 
-def test_free_student_is_blocked_after_max_lives_used(student_client):
+def test_free_student_is_blocked_after_max_lives_used(student_client, monkeypatch):
+    monkeypatch.setattr(core, 'BILLING_ENABLED', True)     # 有料プランを出しているとき
     for subject in ['物理', '数学', '英語']:
         assert _start(student_client, subject).status_code == 200
 

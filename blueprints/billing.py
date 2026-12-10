@@ -40,6 +40,10 @@ def scheduled_cancel_date(subscription):
 def create_checkout_session():
     if not session.get('user_id'):
         return jsonify({'error': 'ログインしてください'}), 401
+    # 有料プランを出していない間（BILLING_ENABLED=false）は、新しい申し込みを受け付けない。
+    # 契約中の人の管理（portal）と Webhook は、そのまま動かす
+    if not core.BILLING_ENABLED:
+        return jsonify({'error': '現在、有料プランの申し込みは受け付けていません'}), 403
     if not core.STRIPE_PRICE_ID:
         return jsonify({'error': '決済がまだ設定されていません'}), 500
 

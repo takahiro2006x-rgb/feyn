@@ -11,6 +11,7 @@ import core
 import gap_analyzer
 import llm
 import minors
+import safety
 import tutoring
 
 chat_bp = Blueprint('chat', __name__)
@@ -23,9 +24,13 @@ def start():
 
     # 生まれた年と月をまだ聞いていない生徒は、先に答えてもらう（18歳未満なら保護者の同意も）
     with core.get_db() as conn:
-        me = conn.execute('SELECT role, birth_year FROM users WHERE id = ?', (session['user_id'],)).fetchone()
+        me = conn.execute('SELECT role, birth_year, birth_month FROM users WHERE id = ?', (session['user_id'],)).fetchone()
     if minors.needs_birth_info(me):
         return jsonify({'error': '始める前に、生まれた年と月を教えてください。', 'birth_required': True}), 403
+    # 18歳未満を受け付けていない間（ALLOW_MINORS=false）は、18歳未満の生徒は新しい会話を始められない
+    # （ログインと学習の記録を見ることはできる）
+    if not core.ALLOW_MINORS and minors.is_minor_user(me, core.today_jst()):
+        return jsonify({'error': minors.MINORS_CLOSED_MESSAGE, 'minors_closed': True}), 403
 
     data          = request.get_json() or {}
     subject       = data.get('subject', '物理')
@@ -107,7 +112,7 @@ def start():
     limit_error = core.check_and_consume_life(session['user_id'])
     if limit_error:
         core.log_event('life_blocked', session['user_id'], subject=subject)
-        return jsonify({'error': limit_error, 'upgrade_required': True}), 403
+        return jsonify({'error': limit_error, 'upgrade_required': core.BILLING_ENABLED}), 403
 
     # 写真モードは画像を読める必要があるため、画像非対応のGroqにはフォールバックしない
     models_to_try = core.vision_models() if photo_bytes else core.ALL_MODELS
@@ -163,7 +168,9 @@ def start():
         'user_turns':    0,      # 生徒が返信した回数（turns と違って3で止めない。利用状況の計測用）
     }
 
-    reply = response.text or ''
+    # 見守りの目印（【見守り:…】）は生徒に見せず、要確認として記録する
+    reply, flags = safety.extract(response.text or '')
+    safety.record(session['user_id'], conv_id, flags, 'start')
     today = core.today_jst_str()
     with core.get_db() as conn:
         if gap:
@@ -245,7 +252,8 @@ def chat():
                     return jsonify({'error': '本日のAPI利用上限に達しました。'}), 429
             return jsonify({'error': 'AIサーバーが混み合っています。'}), 503
 
-    reply   = response.text or ''
+    reply, flags = safety.extract(response.text or '')
+    safety.record(session['user_id'], conv_id, flags, 'chat')
     is_done = '【会話終了】' in reply
     reply   = reply.replace('【会話終了】', '').strip()
 
@@ -469,10 +477,12 @@ def hint():
         '短い言葉で提示してください（例:「浮力」「エネルギー保存」）。文章での説明はしないこと。\n'
         + tutoring.SAFETY_RULES
     )
-    result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint',
-                                conv_id=core.chat_sessions[session_key].get('conv_id'))
+    conv_id = core.chat_sessions[session_key].get('conv_id')
+    result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint', conv_id=conv_id)
     if result is None:
         return jsonify({'error': 'ヒントを取得できませんでした。少し待ってからもう一度試してください。'}), 503
+    result, flags = safety.extract(result)
+    safety.record(session['user_id'], conv_id, flags, 'hint')
     return jsonify({'hint': result.strip()})
 
 
@@ -496,8 +506,10 @@ def reveal():
         '数式を書くときは必ずLaTeX記法にして、インラインは $ で、独立した式は $$ で囲んでください。\n'
         + tutoring.SAFETY_RULES
     )
-    result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal',
-                                conv_id=core.chat_sessions[session_key].get('conv_id'))
+    conv_id = core.chat_sessions[session_key].get('conv_id')
+    result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal', conv_id=conv_id)
     if result is None:
         return jsonify({'error': '答えを取得できませんでした。少し待ってからもう一度試してください。'}), 503
+    result, flags = safety.extract(result)
+    safety.record(session['user_id'], conv_id, flags, 'reveal')
     return jsonify({'answer': result.strip()})

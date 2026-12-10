@@ -25,6 +25,8 @@ def _fill_with_data(client, monkeypatch, teacher_client=None):
     uid = _uid(client)
     if teacher_client:
         teacher_client.post('/api/dashboard/assignments', json={'student_ids': [uid], 'subject': '数学'})
+    # 見守りの目印つきの返事で始める（要確認の記録も作る）
+    monkeypatch.setattr(FakeChatSession, 'default_reply', '勉強の話に戻ろう？【見守り:話題】')
     key = client.post('/api/start', json={'subject': '物理', 'difficulty': '大学受験'}).get_json()['session_key']
     monkeypatch.setattr(FakeChatSession, 'default_reply', '納得！【会話終了】')
     client.post('/api/chat', json={'message': '説明', 'session_key': key})

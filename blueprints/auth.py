@@ -104,6 +104,13 @@ def signup():
     birth_year = birth_month = None
     consent = False
     if role == 'student':
+        # 18歳未満を受け付けていない間（ALLOW_MINORS=false）は、18歳未満の方は登録できない
+        try:
+            by, bm = minors.parse_birth(data.get('birth_year'), data.get('birth_month'), core.today_jst())
+            if not core.ALLOW_MINORS and minors.is_minor(by, bm, core.today_jst()):
+                return jsonify({'error': minors.MINORS_CLOSED_MESSAGE, 'minors_closed': True}), 403
+        except ValueError:
+            pass   # 入力の間違いは、下の _birth_and_consent が案内する
         error, birth_year, birth_month, consent = _birth_and_consent(data)
         if error:
             return error
@@ -375,7 +382,7 @@ def me():
     today = core.today_jst_str()
     with core.get_db() as conn:
         user = conn.execute(
-            'SELECT role, birth_year, security_question, subscription_status, onboarded, subscription_cancel_at '
+            'SELECT role, birth_year, birth_month, security_question, subscription_status, onboarded, subscription_cancel_at '
             'FROM users WHERE id = ?',
             (session['user_id'],)
         ).fetchone()
@@ -401,6 +408,9 @@ def me():
         'show_onboarding':       bool(user and user['onboarded'] == 0),
         # 生まれた年と月をまだ聞いていない生徒（このしくみより前に登録した人）。画面で一度だけ聞く
         'needs_birth_info':      minors.needs_birth_info(user),
+        # 18歳未満を受け付けていない間の、18歳未満の生徒（新しい会話は始められない）
+        'minors_closed':         (not core.ALLOW_MINORS) and minors.is_minor_user(user, core.today_jst()),
+        'billing_enabled':       core.BILLING_ENABLED,
         'total_clears':          sum(subject_clears.values()),
         'subject_clears':        subject_clears,
         'due_reviews':           due,

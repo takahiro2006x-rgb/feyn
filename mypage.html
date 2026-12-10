@@ -804,7 +804,7 @@
     }
 
     // cancelAt: 解約を予約済みなら、その日（YYYY-MM-DD）まで有料。なければnull
-    function renderPlanCard(status, cancelAt) {
+    function renderPlanCard(status, cancelAt, billingEnabled) {
       const card = document.getElementById('planCard');
       card.classList.remove('free', 'active');
 
@@ -826,6 +826,15 @@
           <button class="plan-btn manage" id="planManageBtn" type="button">プランを管理する</button>
         `;
         document.getElementById('planManageBtn').addEventListener('click', openBillingPortal);
+      } else if (!billingEnabled) {
+        // 有料プランを出していない間（BILLING_ENABLED=false）は、無料プランの説明だけ
+        card.classList.add('free');
+        card.innerHTML = `
+          <div class="plan-card-info">
+            <div class="plan-card-title">無料プラン</div>
+            <div class="plan-card-desc">新しい会話はライフ制です（3個まで・2時間で1つ回復）。ヒント・答えを見る・苦手ノート・復習は、回数の制限なく使えます。</div>
+          </div>
+        `;
       } else {
         card.classList.add('free');
         card.innerHTML = `
@@ -854,7 +863,7 @@
         const res = await fetch('/api/me');
         if (res.status === 401) { window.location.href = '/login'; return; }
         const data = await res.json();
-        renderPlanCard(data.subscription_status || 'free', data.subscription_cancel_at || null);
+        renderPlanCard(data.subscription_status || 'free', data.subscription_cancel_at || null, Boolean(data.billing_enabled));
         // アカウントの削除は生徒だけ（先生アカウントは今回は対象外）
         document.getElementById('dangerZone').style.display = data.role === 'student' ? 'block' : 'none';
         if (data.role === 'student') {

@@ -45,3 +45,24 @@ def test_lp_with_real_contact_address_has_no_contact_warning(monkeypatch):
 def test_ignores_css():
     errors, _ = checker.check('x', '<style>\n  /* 下書きの注意書き 【メモ】 */\n</style>\n<p>本文</p>')
     assert errors == []
+
+
+def test_settings_combination_is_checked():
+    errors, warnings, summary = checker.check_settings({'AI_PROVIDER': 'gemini', 'ALLOW_MINORS': 'true'})
+    assert errors and 'ALLOW_MINORS=true と AI_PROVIDER=gemini は一緒に使えません' in errors[0]
+    errors, warnings, summary = checker.check_settings({})
+    assert errors == [] and warnings == []
+    assert 'AI_PROVIDER=gemini' in summary and '18歳以上だけ' in summary and '有料プランを出さない' in summary
+
+
+def test_minors_without_the_key_is_a_warning():
+    errors, warnings, _ = checker.check_settings({'AI_PROVIDER': 'anthropic', 'ALLOW_MINORS': 'true'})
+    assert errors == [] and 'ANTHROPIC_API_KEY' in warnings[0]
+    errors, warnings, summary = checker.check_settings(
+        {'AI_PROVIDER': 'anthropic', 'ALLOW_MINORS': 'true', 'ANTHROPIC_API_KEY': 'sk-ant-xxx', 'BILLING_ENABLED': 'true'})
+    assert errors == [] and warnings == [] and '18歳未満も使える' in summary and '有料プランを出す' in summary
+
+
+def test_unknown_provider_is_an_error():
+    errors, _, _ = checker.check_settings({'AI_PROVIDER': 'claude'})
+    assert errors and 'AI_PROVIDER' in errors[0]

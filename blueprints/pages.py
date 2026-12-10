@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """HTML/静的ファイルの配信ルート"""
-from flask import Blueprint, Response, abort, redirect, request, send_from_directory, session
+from flask import Blueprint, Response, abort, jsonify, redirect, request, send_from_directory, session
 
 import core
 import landing_render
@@ -24,7 +24,7 @@ def index():
 def landing_page():
     # ログイン中でもLPを見られるようにする（LP側でログイン状態に応じてCTAを出し分ける）
     # 相談ボタンの欄だけ、CONTACT_EMAIL に合わせて差し替える（landing_render.py）
-    return Response(landing_render.render_landing(), mimetype='text/html')
+    return Response(landing_render.render_landing(billing_enabled=core.BILLING_ENABLED, ai_provider=core.AI_PROVIDER), mimetype='text/html')
 
 
 @pages_bp.route('/tokushoho')
@@ -119,6 +119,12 @@ def dashboard_student_page(student_id):
     if not can_open_dashboard(load_viewer()):
         return redirect('/')
     return send_from_directory('.', 'student_detail.html')
+
+
+@pages_bp.route('/api/public-config')
+def public_config():
+    """画面の出し分けに使う公開の設定（ログイン不要。秘密の値は含めない）"""
+    return jsonify({'allow_minors': core.ALLOW_MINORS, 'billing_enabled': core.BILLING_ENABLED})
 
 
 # ===== PWA用ファイル =====

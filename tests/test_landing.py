@@ -171,8 +171,12 @@ def test_contact_button_uses_the_configured_address(client, monkeypatch):
     assert 'id="contactBtn" data-track-contact' in page     # 計測もそのまま
     assert '準備中' not in page
     assert 'CONTACT:START' not in page
-    # 差し替えるのは相談の欄だけ（ほかはファイルのまま）
-    rest = LANDING[:LANDING.index('<!-- CONTACT:START')]
+    # 差し替えるのは相談の欄だけ（ほかはファイルのまま。有料プランの案内の出し分けは、今の設定のとおりに済ませてから比べる）
+    import core
+    import landing_render
+    shown = landing_render.apply_billing(LANDING, core.BILLING_ENABLED)
+    shown = landing_render.AI_SERVICE_BLOCK.sub(landing_render.AI_SERVICE_NAMES[core.AI_PROVIDER], shown)
+    rest = shown[:shown.index('<!-- CONTACT:START')]
     assert page.startswith(rest)
 
 
@@ -280,3 +284,14 @@ def test_gap_types_fold_on_phones_but_start_open_on_pc():
     for t in ['誤解している', '曖昧に理解している', '前提知識が抜けている']:
         assert t in box                       # 折りたたんでも、3種類の説明は残す
     assert "matchMedia('(min-width: 768px)').matches) box.open = true" in LANDING
+
+
+@pytest.mark.parametrize('provider, name', [
+    ('gemini', 'Google Gemini、Groq'), ('anthropic', 'Anthropic の Claude'), ('openai', 'OpenAI'),
+])
+def test_landing_names_the_ai_service_in_use(client, monkeypatch, provider, name):
+    import core
+    monkeypatch.setattr(core, 'AI_PROVIDER', provider)
+    page = client.get('/landing').get_data(as_text=True)
+    assert f'外部のAIサービス（{name}）に送られます' in page
+    assert 'AI_SERVICE:' not in page

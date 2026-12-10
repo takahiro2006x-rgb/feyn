@@ -8,9 +8,17 @@ import json
 import time
 from types import SimpleNamespace
 
+import pytest
+
 import core
 
 WEBHOOK_SECRET = 'whsec_test_secret_for_unit_tests'
+
+
+@pytest.fixture(autouse=True)
+def billing_on(monkeypatch):
+    """このファイルは有料プランを出している設定（BILLING_ENABLED=true）で確かめる。出さないときは test_access_switches.py"""
+    monkeypatch.setattr(core, 'BILLING_ENABLED', True)
 
 
 def _signed_webhook(client, event, secret=WEBHOOK_SECRET, timestamp=None):

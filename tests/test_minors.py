@@ -23,6 +23,12 @@ def fixed_today(monkeypatch):
     return TODAY
 
 
+@pytest.fixture
+def minors_open(monkeypatch):
+    """18歳未満を受け付けている設定（ALLOW_MINORS=true。Claude などに切り替えたあと）"""
+    monkeypatch.setattr(core, 'ALLOW_MINORS', True)
+
+
 # ---------- 年齢の計算 ----------
 
 @pytest.mark.parametrize('birth, today, age', [
@@ -65,7 +71,7 @@ def _row(email):
             (email,)).fetchone())
 
 
-def test_minor_cannot_sign_up_without_guardian_consent(client, fixed_today):
+def test_minor_cannot_sign_up_without_guardian_consent(client, fixed_today, minors_open):
     resp = client.post('/api/signup', json=_signup_payload(email='kid@example.com', birth_year=2010, birth_month=4))
     assert resp.status_code == 400 and resp.get_json()['guardian_required'] is True
     with core.get_db() as conn:
@@ -73,13 +79,13 @@ def test_minor_cannot_sign_up_without_guardian_consent(client, fixed_today):
 
 
 @pytest.mark.parametrize('consent', [False, 'false', 0, '', None])
-def test_falsy_consent_values_do_not_count(client, fixed_today, consent):
+def test_falsy_consent_values_do_not_count(client, fixed_today, minors_open, consent):
     resp = client.post('/api/signup', json=_signup_payload(
         email='kid@example.com', birth_year=2010, birth_month=4, guardian_consent=consent))
     assert resp.status_code == 400
 
 
-def test_minor_with_consent_is_recorded(client, fixed_today):
+def test_minor_with_consent_is_recorded(client, fixed_today, minors_open):
     resp = client.post('/api/signup', json=_signup_payload(
         email='kid@example.com', birth_year=2008, birth_month=12, guardian_consent=True))   # 誕生月の間なので17歳
     assert resp.status_code == 200
@@ -132,7 +138,7 @@ def _start(client):
     return client.post('/api/start', json={'subject': '物理', 'difficulty': '大学受験'})
 
 
-def test_existing_student_is_asked_once_before_starting(client, fixed_today):
+def test_existing_student_is_asked_once_before_starting(client, fixed_today, minors_open):
     _make_existing(client)
     assert client.get('/api/me').get_json()['needs_birth_info'] is True
     resp = _start(client)

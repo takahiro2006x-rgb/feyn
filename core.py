@@ -18,9 +18,19 @@ import db
 import gap_analyzer
 import llm
 import report
+import safety
 import tutoring
 
 load_dotenv()
+
+# --- 使うAIの提供元と、公開の範囲（どちらも ai_config.py）。組み合わせが間違っていたら、ここで起動を止める ---
+# AI_PROVIDER: gemini（初期値）/ anthropic / openai
+# ALLOW_MINORS: 18歳未満が使えるか（初期値 false）。gemini と一緒に true にはできない
+# BILLING_ENABLED: 有料プランの案内・申し込みを出すか（初期値 false）
+AI_PROVIDER = ai_config.provider()
+ALLOW_MINORS = ai_config.allow_minors()
+BILLING_ENABLED = ai_config.billing_enabled()
+ai_config.check_settings(AI_PROVIDER, ALLOW_MINORS)
 
 DEFAULT_TEACHER_CODE = 'FEYN_TEACHER_2024'
 TEACHER_CODE = os.environ.get('TEACHER_CODE') or DEFAULT_TEACHER_CODE
@@ -243,6 +253,20 @@ def init_db():
             )
         ''')
 
+        # 見守り: AIの安全のルールが働いた会話（要確認）。種類・日時・生徒・会話の識別子だけで、本文は入れない（safety.py）
+        conn.execute(f'''
+            CREATE TABLE IF NOT EXISTS safety_flags (
+                id {pk},
+                user_id INTEGER NOT NULL,
+                conv_id TEXT,
+                kind TEXT NOT NULL,
+                endpoint TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at TIMESTAMP,
+                reviewed_by INTEGER
+            )
+        ''')
+
         # 2. 全テーブルが存在する状態で、あとから追加したカラムをマイグレーションする
         db.add_column_if_missing(conn, 'users', "role TEXT NOT NULL DEFAULT 'student'")
         db.add_column_if_missing(conn, 'users', 'security_question TEXT')
@@ -314,6 +338,8 @@ INDEXES = [
     'CREATE INDEX IF NOT EXISTS idx_events_user ON events (user_id)',
     # AIの呼び出しの記録: 期間での費用の集計
     'CREATE INDEX IF NOT EXISTS idx_api_calls_created ON api_calls (created_at)',
+    # 見守り: まだ確認していない要確認の数・一覧
+    'CREATE INDEX IF NOT EXISTS idx_safety_flags_reviewed ON safety_flags (reviewed_at)',
     # 先生コードは組織ごとに1つ（NULL は何個あってもよい）
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_schools_teacher_code ON schools (teacher_code)',
 ]
@@ -355,7 +381,6 @@ GEMINI_MODELS = ai_config.models_for('gemini')
 
 # --- 使うAIの提供元（環境変数 AI_PROVIDER: gemini / anthropic / openai。初期値は gemini） ---
 # 提供元ごとのモデルの並びは ai_config.py（AI_MODELS_<提供元> で差し替えられる）
-AI_PROVIDER = ai_config.provider()
 PROVIDER_MODELS = GEMINI_MODELS if AI_PROVIDER == 'gemini' else ai_config.models_for(AI_PROVIDER)
 
 # --- Groq クライアント（任意。GROQ_API_KEY未設定なら使わない） ---
@@ -524,6 +549,65 @@ def compute_ai_costs(days=30, now=None):
         'current_models': ALL_MODELS,
         'yen_per_usd': ai_config.yen_per_usd(),
         'providers': result,
+    }
+
+
+def compute_testers(today=None):
+    """運営の画面用: テスター（〜@feyn.test で登録した生徒）ごとの使い方と、全体の数字。会話の本文は含めない。
+    - 会話を始めた回数・完了した回数・最後に使った日は、利用状況の記録（events）から数える
+    - 「別の日に2回目」は、会話を始めた日（日本時間）が2日以上あるか
+    - 18歳未満かは、生まれた年と月から計算する（分からなければ None）"""
+    import emails
+    import minors
+    today = today or today_jst()
+    with get_db() as conn:
+        users = conn.execute(
+            'SELECT id, name, email, role, birth_year, birth_month, created_at FROM users '
+            "WHERE role = 'student' AND LOWER(email) LIKE ? ORDER BY id",
+            ('%@' + emails.TESTER_DOMAIN,)
+        ).fetchall()
+        ids = [u['id'] for u in users]
+        events = []
+        if ids:
+            placeholders = ','.join('?' * len(ids))
+            events = conn.execute(
+                f'SELECT user_id, event_type, created_at FROM events WHERE user_id IN ({placeholders}) '
+                "AND event_type IN ('conversation_started', 'conversation_completed', 'conversation_turn')",
+                ids
+            ).fetchall()
+    stats = {uid: {'started': 0, 'completed': 0, 'days': set(), 'last': None} for uid in ids}
+    for e in events:
+        s = stats[e['user_id']]
+        when = _as_utc_datetime(e['created_at'])
+        if e['event_type'] == 'conversation_started':
+            s['started'] += 1
+            day = to_jst_date(e['created_at'])
+            if day:
+                s['days'].add(day)
+        elif e['event_type'] == 'conversation_completed':
+            s['completed'] += 1
+        if when and (s['last'] is None or when > s['last']):
+            s['last'] = when
+    testers = []
+    for u in users:
+        s = stats[u['id']]
+        minor = (minors.is_minor(u['birth_year'], u['birth_month'], today) if u['birth_year'] else None)
+        testers.append({
+            'id': u['id'], 'name': u['name'], 'email': u['email'], 'minor': minor,
+            'registered_at': to_jst_str(u['created_at']),
+            'started': s['started'], 'completed': s['completed'],
+            'last_active': to_jst_str(s['last']) if s['last'] else None,
+            'returned_another_day': len(s['days']) >= 2,
+        })
+    return {
+        'domain': emails.TESTER_DOMAIN,
+        'summary': {
+            'registered': len(testers),
+            'minors': sum(1 for t in testers if t['minor']),
+            'completed_any': sum(1 for t in testers if t['completed'] > 0),
+            'returned_another_day': sum(1 for t in testers if t['returned_another_day']),
+        },
+        'testers': testers,
     }
 
 
@@ -794,6 +878,7 @@ USER_DATA_TABLES = [
     ('topic_progress',    'user_id'),
     ('assignments',       'student_id'),
     ('events',            'user_id'),
+    ('safety_flags',      'user_id'),
 ]
 
 
@@ -869,10 +954,10 @@ def check_and_consume_life(user_id):
             conn.execute('UPDATE users SET lives = ?, last_life_lost_at = ? WHERE id = ?',
                          (lives, last_life_lost_at, user_id))
             conn.commit()
-            return (
-                f'ライフがなくなりました。あと{minutes_left}分で1つ回復します。'
-                '今すぐ続けるには、有料プランにアップグレードしてください。'
-            )
+            message = f'ライフがなくなりました。あと{minutes_left}分で1つ回復します。'
+            if BILLING_ENABLED:   # 有料プランを出していない間は、有料プランをすすめない
+                message += '今すぐ続けるには、有料プランにアップグレードしてください。'
+            return message
 
         was_full = lives >= MAX_LIVES
         new_lives = lives - 1
@@ -956,7 +1041,7 @@ def get_last_feyn_message(session_key):
     history = sess['chat'].get_history()
     for h in reversed(history):
         if h['role'] == 'model':
-            return h['message']
+            return safety.strip(h['message'])
     return None
 
 

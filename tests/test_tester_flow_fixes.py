@@ -51,3 +51,18 @@ def test_pages_have_an_icon(path, client):
     html = open(path, encoding='utf-8').read()
     href = re.search(r'<link rel="icon" href="([^"]+)"', html).group(1)
     assert client.get(href).status_code == 200
+
+
+def test_slow_notice_is_on_the_chat_screen_and_starts_hidden():
+    """サーバーの起動待ち（1分近く）の間に出す案内。最初は隠れていて、script.js が API の返事が遅いときだけ出す"""
+    html = open('index.html', encoding='utf-8').read()
+    tag = re.search(r'<div class="slow-notice" id="slowNotice"([^>]*)>', html).group(1)
+    assert 'hidden' in tag and 'role="status"' in tag
+    js = open('script.js', encoding='utf-8').read()
+    assert 'SLOW_NOTICE_MS = 8000' in js
+    # API 以外（画像・CSSなど）の読み込みでは出さない
+    assert "startsWith('/api/')" in js.split('// ===== PWA')[0]
+    style = open('style.css', encoding='utf-8').read()
+    assert '.slow-notice[hidden] { display: none; }' in style
+    rule = re.search(r'\.slow-notice \{([^}]*)\}', style).group(1)
+    assert '#' not in rule   # 色はトークンだけ

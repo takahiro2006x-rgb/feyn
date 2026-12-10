@@ -296,6 +296,12 @@
 
   <canvas id="confettiCanvas" aria-hidden="true"></canvas>
 
+  <!-- 返事が遅いときの案内（サーバーが止まっていて起きるまで1分近くかかることがある）。script.js が出し入れする -->
+  <div class="slow-notice" id="slowNotice" role="status" hidden>
+    <strong>時間がかかっています</strong>
+    <span>サーバーの起動中は、1分ほどかかることがあります。このまま少し待ってね。</span>
+  </div>
+
   <script src="script.js"></script>
 </body>
 </html>

@@ -459,6 +459,68 @@ def compute_lp_metrics(days=30, now=None):
     }
 
 
+def compute_ai_costs(days=30, now=None):
+    """運営の画面用: 直近 days 日のAIの使用量と概算の費用（円）を、提供元・モデルごとにまとめる。
+    トークン数を記録し始める前の呼び出し（トークン数が NULL）は数えない。
+    1会話あたりの費用 = その提供元の費用の合計 ÷ 記録のある会話の数（ヒント・答え・分析も含む）"""
+    days = max(1, min(int(days), 365))
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')   # DBの時刻はUTC
+    with get_db() as conn:
+        rows = conn.execute(
+            'SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, '
+            'SUM(output_tokens) AS output_tokens FROM api_calls '
+            'WHERE success = 1 AND input_tokens IS NOT NULL AND created_at >= ? '
+            'GROUP BY provider, model',
+            (since,)
+        ).fetchall()
+        conv_rows = conn.execute(
+            'SELECT provider, COUNT(DISTINCT conv_id) AS conversations FROM api_calls '
+            'WHERE success = 1 AND input_tokens IS NOT NULL AND conv_id IS NOT NULL AND created_at >= ? '
+            'GROUP BY provider',
+            (since,)
+        ).fetchall()
+    conversations = {r['provider']: r['conversations'] for r in conv_rows}
+    providers = {}
+    for r in rows:
+        name = r['provider'] or ai_config.provider_of_model(r['model'])
+        p = providers.setdefault(name, {
+            'provider': name, 'label': ai_config.PROVIDER_LABELS.get(name, name),
+            'calls': 0, 'input_tokens': 0, 'output_tokens': 0, 'cost_yen': 0.0,
+            'cost_complete': True, 'models': [],
+        })
+        cost = ai_config.estimate_cost_yen(r['model'], r['input_tokens'], r['output_tokens'])
+        p['calls'] += r['calls']
+        p['input_tokens'] += int(r['input_tokens'] or 0)
+        p['output_tokens'] += int(r['output_tokens'] or 0)
+        if cost is None:
+            p['cost_complete'] = False   # 料金の分からないモデルがある（Groq など）
+        else:
+            p['cost_yen'] += cost
+        p['models'].append({
+            'model': r['model'], 'calls': r['calls'],
+            'input_tokens': int(r['input_tokens'] or 0), 'output_tokens': int(r['output_tokens'] or 0),
+            'cost_yen': None if cost is None else round(cost, 2),
+        })
+    result = []
+    for name, p in sorted(providers.items()):
+        convs = conversations.get(name, 0)
+        p['conversations'] = convs
+        p['cost_yen'] = round(p['cost_yen'], 2)
+        # 料金の分からないモデルが混ざっていたら、1会話あたりは出さない（少なく見えてしまうため）
+        p['cost_per_conversation_yen'] = round(p['cost_yen'] / convs, 2) if convs and p['cost_complete'] else None
+        p['models'].sort(key=lambda m: -m['calls'])
+        result.append(p)
+    return {
+        'days': days,
+        'current_provider': AI_PROVIDER,
+        'current_label': ai_config.PROVIDER_LABELS.get(AI_PROVIDER, AI_PROVIDER),
+        'current_models': ALL_MODELS,
+        'yen_per_usd': ai_config.yen_per_usd(),
+        'providers': result,
+    }
+
+
 def log_event(event_type, user_id=None, conv_id=None, subject=None, mode=None, turn=None):
     """利用状況のイベントを1件記録する。記録の失敗で本来の処理を止めないよう、例外は外に出さない。
     DBの接続を自分で開くので、with get_db() の中からは呼ばないこと（接続を二重に使わないため）"""

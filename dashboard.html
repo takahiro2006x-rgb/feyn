@@ -573,7 +573,7 @@
 
     <!-- API使用量 -->
     <div class="section-header">
-      <div class="section-title">今日のGemini使用量</div>
+      <div class="section-title">今日のAI使用量</div>
     </div>
     <div class="table-wrap" id="usageWrap">
       <div class="loading">読み込み中...</div>
@@ -598,6 +598,16 @@
     </div>
     <div class="table-wrap" id="tableWrap">
       <div class="loading">読み込み中...</div>
+    </div>
+
+    <!-- 運営アカウントだけ: AIの提供元ごとの使用量と概算の費用 -->
+    <div id="aiCostSection" hidden>
+      <div class="section-header">
+        <div class="section-title">AIの費用（直近30日・概算）</div>
+      </div>
+      <div class="table-wrap" id="aiCostWrap">
+        <div class="loading">読み込み中...</div>
+      </div>
     </div>
 
     <!-- 運営アカウントだけ: だれが・いつ・どの生徒の・何を見たか -->
@@ -1080,7 +1090,7 @@
       renderTable(allStudents);
       loadMetrics();
       loadStumbleMap();
-      if (viewer.kind === 'operator') loadAccessLogs(0);
+      if (viewer.kind === 'operator') { loadAccessLogs(0); loadAiCosts(); }
     }
 
     // ===== 見ている範囲 =====
@@ -1143,6 +1153,45 @@
       } catch (e) {
         error.textContent = '通信に失敗しました。もう一度お試しください';
         btn.disabled = false;
+      }
+    }
+
+    // ===== AIの費用（運営アカウントだけ） =====
+    function yen(n) {
+      if (n === null || n === undefined) return '不明';
+      return `${Number(n).toLocaleString('ja-JP', { maximumFractionDigits: 2 })}円`;
+    }
+
+    async function loadAiCosts() {
+      const section = document.getElementById('aiCostSection');
+      const wrap = document.getElementById('aiCostWrap');
+      section.hidden = false;
+      try {
+        const res = await fetch('/api/operator/ai-costs?days=30');
+        const data = await res.json();
+        if (!res.ok) { wrap.innerHTML = `<div class="loading">${escHtml(data.error || '読み込みに失敗しました')}</div>`; return; }
+        const now = `<div class="metrics-note" style="padding:12px 16px 0;">今使っている提供元: <strong>${escHtml(data.current_label)}</strong>（${data.current_models.map(m => escHtml(m)).join(' → ')}）</div>`;
+        if (data.providers.length === 0) {
+          wrap.innerHTML = now + '<div class="loading">まだ記録がありません（トークン数を記録し始めてからの会話だけを数えます）</div>';
+          return;
+        }
+        const rows = data.providers.map(p => `
+          <tr>
+            <td><strong>${escHtml(p.label)}</strong><div class="td-name-email">${p.models.map(m => escHtml(m.model)).join('・')}</div></td>
+            <td>${Number(p.conversations)}</td>
+            <td>${Number(p.input_tokens).toLocaleString('ja-JP')}</td>
+            <td>${Number(p.output_tokens).toLocaleString('ja-JP')}</td>
+            <td>${p.cost_complete ? yen(p.cost_yen) : (p.cost_yen > 0 ? yen(p.cost_yen) + '＋不明分' : '不明（料金の登録なし）')}</td>
+            <td>${yen(p.cost_per_conversation_yen)}</td>
+          </tr>`).join('');
+        wrap.innerHTML = now + `
+          <table>
+            <thead><tr><th>提供元</th><th>会話</th><th>入力トークン</th><th>出力トークン</th><th>概算の費用</th><th>1会話あたり</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <div class="metrics-note" style="padding:0 16px 12px;">公開されている料金（1ドル＝${Number(data.yen_per_usd)}円）から計算した目安です。実際の請求は各社の管理画面で確かめてください。ヒント・答え・会話後の分析も含みます。</div>`;
+      } catch (e) {
+        wrap.innerHTML = '<div class="loading">読み込みに失敗しました</div>';
       }
     }
 

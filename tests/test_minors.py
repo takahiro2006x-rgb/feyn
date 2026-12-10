@@ -185,3 +185,13 @@ def test_screens_ask_for_birth_and_consent():
     assert '/api/profile/birth' in js and 'user.needs_birth_info' in js and 'data.birth_required' in js
     # 画面とサーバーで同じ数え方（誕生月の間はまだその歳ではない）
     assert 'if (today.getMonth() + 1 <= month) age -= 1;' in js and 'if (today.getMonth() + 1 <= month) age -= 1;' in login
+
+
+def test_legal_pages_explain_birth_and_guardian_consent():
+    privacy = open('privacy.html', encoding='utf-8').read()
+    assert '生まれた年と月' in privacy and '年齢の確認' in privacy
+    assert '18歳未満の方は、保護者の同意を得たうえで登録・利用してください' in privacy
+    assert '【要確認：本番で使うAIの提供元' in privacy           # 送り先のAIは設定に合わせて書き換える
+    terms = open('terms.html', encoding='utf-8').read()
+    assert '18歳未満の方は、保護者の同意を得たうえで登録・利用してください' in terms
+    assert '方針を決めて記入: 例 何歳未満' not in terms

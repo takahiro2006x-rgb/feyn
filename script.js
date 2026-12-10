@@ -550,6 +550,7 @@ async function startSession(unit, { topic = null } = {}) {
     if (data.error) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
       else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
+      else if (data.minors_closed) addNotice(data.error);
       else addNotice(data.error, { error: true });
       return;
     }
@@ -651,6 +652,7 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
     if (data.error) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
       else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
+      else if (data.minors_closed) addNotice(data.error);
       else addNotice(data.error, { error: true });
       return;
     }

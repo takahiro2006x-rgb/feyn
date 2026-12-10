@@ -48,3 +48,14 @@ def guardian_ok(birth_year, birth_month, guardian_consent, today):
     """18歳未満なら保護者の同意が必要。同意が必要なのに無ければ False"""
     return (not is_minor(birth_year, birth_month, today)) or bool(guardian_consent)
 
+
+
+# 18歳未満を受け付けていないとき（ALLOW_MINORS=false）の案内
+MINORS_CLOSED_MESSAGE = '現在は18歳以上の方のみご利用いただけます。準備ができしだい、18歳未満の方にもご案内します'
+
+
+def is_minor_user(user_row, today):
+    """登録済みの利用者が18歳未満か（生まれた年と月が分からなければ False。先生は False）"""
+    if not user_row or user_row['role'] != 'student' or not user_row['birth_year']:
+        return False
+    return is_minor(user_row['birth_year'], user_row['birth_month'], today)

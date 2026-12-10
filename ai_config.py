@@ -15,6 +15,7 @@
   - Gemini: gemini-2.5-flash（$0.30 / $2.50。2026-12-01 からは gemini-3.5-flash-lite に自動で転送）、
     gemini-2.5-flash-lite（$0.10 / $0.40） https://aistudio.google.com/docs/pricing
 """
+import logging
 import os
 
 PROVIDERS = ('gemini', 'anthropic', 'openai')
@@ -111,3 +112,39 @@ def estimate_cost_yen(model, input_tokens, output_tokens, environ=None):
         return None
     usd = ((input_tokens or 0) * price[0] + (output_tokens or 0) * price[1]) / 1_000_000
     return usd * yen_per_usd(environ)
+
+
+# ========================================
+# 公開の範囲（テスター向けの安全装置）
+# ========================================
+# ALLOW_MINORS: 18歳未満が使えるか（初期値 false）。Gemini は規約上18歳未満向けに使えないので、
+#   AI_PROVIDER=gemini のまま true にすると起動しない（check_settings）
+# BILLING_ENABLED: 有料プランの案内・申し込みを出すか（初期値 false）。Webhook など裏の処理は動かしたまま
+
+_TRUE = {'1', 'true', 'yes', 'on'}
+
+
+def flag(name, environ=None, default=False):
+    environ = os.environ if environ is None else environ
+    raw = environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    return str(raw).strip().lower() in _TRUE
+
+
+def allow_minors(environ=None):
+    return flag('ALLOW_MINORS', environ)
+
+
+def billing_enabled(environ=None):
+    return flag('BILLING_ENABLED', environ)
+
+
+def check_settings(provider_name, minors_allowed):
+    """設定の組み合わせの間違いを、起動の時点で止める（理由をログにも出す）"""
+    if minors_allowed and provider_name == 'gemini':
+        message = ('ALLOW_MINORS=true と AI_PROVIDER=gemini は一緒に使えません。'
+                   'Gemini は規約上、18歳未満が使うサービスで使えないためです。'
+                   'AI_PROVIDER を anthropic か openai にするか、ALLOW_MINORS を false にしてください。')
+        logging.getLogger('feyn').error(message)
+        raise ConfigError(message)

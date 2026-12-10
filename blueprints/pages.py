@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """HTML/静的ファイルの配信ルート"""
-from flask import Blueprint, Response, abort, redirect, request, send_from_directory, session
+from flask import Blueprint, Response, abort, jsonify, redirect, request, send_from_directory, session
 
 import core
 import landing_render
@@ -119,6 +119,12 @@ def dashboard_student_page(student_id):
     if not can_open_dashboard(load_viewer()):
         return redirect('/')
     return send_from_directory('.', 'student_detail.html')
+
+
+@pages_bp.route('/api/public-config')
+def public_config():
+    """画面の出し分けに使う公開の設定（ログイン不要。秘密の値は含めない）"""
+    return jsonify({'allow_minors': core.ALLOW_MINORS, 'billing_enabled': core.BILLING_ENABLED})
 
 
 # ===== PWA用ファイル =====

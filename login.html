@@ -82,6 +82,8 @@
     .consent-check input { width: 20px; height: 20px; flex-shrink: 0; }
     .consent-note { font-size: 14px; color: var(--ink-soft); line-height: 1.7; }
     .consent-note a { color: var(--ink); }
+    .minors-closed { padding: 12px; border-left: 3px solid var(--meter); background: var(--hint-bg); border-radius: 0 var(--r-sm) var(--r-sm) 0; font-size: 14px; font-weight: 700; line-height: 1.7; color: var(--ink); }
+    .minors-closed[hidden] { display: none; }
     .field input:focus, .field select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--grid-line); }
 
     .pass-wrap { position: relative; }
@@ -178,6 +180,9 @@
       <label class="consent-check"><input type="checkbox" id="consentInput"> 保護者の方の同意を得ています</label>
       <p class="consent-note">18歳未満の方は、保護者の方と一緒に<a href="/terms" target="_blank" rel="noopener">利用規約</a>と<a href="/privacy" target="_blank" rel="noopener">プライバシーポリシー</a>を読んで、同意をもらってから登録してください。</p>
     </div>
+
+    <!-- 18歳未満を受け付けていない間（ALLOW_MINORS=false）に、18歳未満の生まれた年を選んだときの案内 -->
+    <p class="minors-closed" id="minorsClosedNote" hidden>現在は18歳以上の方のみご利用いただけます。準備ができしだい、18歳未満の方にもご案内します</p>
 
     <!-- 参加コード（新規登録のみ。塾・学校から受け取った生徒だけ） -->
     <div class="field" id="joinCodeField" style="display:none">
@@ -286,6 +291,7 @@
       birthMonthInput:      document.getElementById('birthMonthInput'),
       consentBox:           document.getElementById('consentBox'),
       consentInput:         document.getElementById('consentInput'),
+      minorsClosedNote:     document.getElementById('minorsClosedNote'),
       joinCodeField:        document.getElementById('joinCodeField'),
       joinCodeInput:        document.getElementById('joinCodeInput'),
       teacherCodeField:     document.getElementById('teacherCodeField'),
@@ -382,10 +388,15 @@
       const y = Number(els.birthYearInput.value), m = Number(els.birthMonthInput.value);
       return Boolean(y && m && ageFromBirth(y, m) < 18);
     }
+    // 18歳未満を受け付けているか（/api/public-config。読めないときは受け付けていないものとして案内する）
+    let allowMinors = false;
+    fetch('/api/public-config').then(r => r.json()).then(c => { allowMinors = Boolean(c.allow_minors); updateBirthFields(); }).catch(() => {});
     function updateBirthFields() {
       const show = mode === 'signup' && !isTeacherSignup();   // 先生アカウントには聞かない
+      const minor = show && isMinorSelected();
       els.birthField.style.display = show ? 'flex' : 'none';
-      els.consentBox.hidden = !(show && isMinorSelected());
+      els.consentBox.hidden = !(minor && allowMinors);
+      els.minorsClosedNote.hidden = !(minor && !allowMinors);
     }
     [els.birthYearInput, els.birthMonthInput].forEach(el => el.addEventListener('change', updateBirthFields));
     els.teacherCodeInput.addEventListener('input', updateBirthFields);
@@ -451,6 +462,7 @@
       const guardian_consent = els.consentInput.checked;
       if (!teacher_code) {
         if (!birth_year || !birth_month)        { els.errorMsg.textContent = '生まれた年と月を選んでください'; return; }
+        if (isMinorSelected() && !allowMinors)  { els.errorMsg.textContent = els.minorsClosedNote.textContent; return; }
         if (isMinorSelected() && !guardian_consent) { els.errorMsg.textContent = '18歳未満の方は、保護者の方の同意が必要です。チェックを入れてください'; return; }
       }
 

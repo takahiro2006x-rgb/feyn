@@ -23,9 +23,13 @@ def start():
 
     # 生まれた年と月をまだ聞いていない生徒は、先に答えてもらう（18歳未満なら保護者の同意も）
     with core.get_db() as conn:
-        me = conn.execute('SELECT role, birth_year FROM users WHERE id = ?', (session['user_id'],)).fetchone()
+        me = conn.execute('SELECT role, birth_year, birth_month FROM users WHERE id = ?', (session['user_id'],)).fetchone()
     if minors.needs_birth_info(me):
         return jsonify({'error': '始める前に、生まれた年と月を教えてください。', 'birth_required': True}), 403
+    # 18歳未満を受け付けていない間（ALLOW_MINORS=false）は、18歳未満の生徒は新しい会話を始められない
+    # （ログインと学習の記録を見ることはできる）
+    if not core.ALLOW_MINORS and minors.is_minor_user(me, core.today_jst()):
+        return jsonify({'error': minors.MINORS_CLOSED_MESSAGE, 'minors_closed': True}), 403
 
     data          = request.get_json() or {}
     subject       = data.get('subject', '物理')

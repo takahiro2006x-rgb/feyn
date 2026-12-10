@@ -22,6 +22,15 @@ import tutoring
 
 load_dotenv()
 
+# --- 使うAIの提供元と、公開の範囲（どちらも ai_config.py）。組み合わせが間違っていたら、ここで起動を止める ---
+# AI_PROVIDER: gemini（初期値）/ anthropic / openai
+# ALLOW_MINORS: 18歳未満が使えるか（初期値 false）。gemini と一緒に true にはできない
+# BILLING_ENABLED: 有料プランの案内・申し込みを出すか（初期値 false）
+AI_PROVIDER = ai_config.provider()
+ALLOW_MINORS = ai_config.allow_minors()
+BILLING_ENABLED = ai_config.billing_enabled()
+ai_config.check_settings(AI_PROVIDER, ALLOW_MINORS)
+
 DEFAULT_TEACHER_CODE = 'FEYN_TEACHER_2024'
 TEACHER_CODE = os.environ.get('TEACHER_CODE') or DEFAULT_TEACHER_CODE
 
@@ -355,7 +364,6 @@ GEMINI_MODELS = ai_config.models_for('gemini')
 
 # --- 使うAIの提供元（環境変数 AI_PROVIDER: gemini / anthropic / openai。初期値は gemini） ---
 # 提供元ごとのモデルの並びは ai_config.py（AI_MODELS_<提供元> で差し替えられる）
-AI_PROVIDER = ai_config.provider()
 PROVIDER_MODELS = GEMINI_MODELS if AI_PROVIDER == 'gemini' else ai_config.models_for(AI_PROVIDER)
 
 # --- Groq クライアント（任意。GROQ_API_KEY未設定なら使わない） ---

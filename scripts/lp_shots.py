@@ -188,7 +188,7 @@ def install_mocks():
     llm.create_chat = lambda gemini_client, groq_client, model, instruction, history=None: \
         ScriptedChat(instruction, history)
     gap_analyzer.analyze_session = lambda client, models, subject, *a, **k: ANALYSES.get(subject)
-    core.generate_once = lambda instruction, text, kind: (
+    core.generate_once = lambda instruction, text, kind, conv_id=None: (
         '力積、物体系' if kind == 'hint' else
         'ボールだけを見ると、壁から力積を受けるので運動量は変わります。ボールと壁をまとめて1つの物体系と見れば、外から力がはたらかないので保存されます。')
 

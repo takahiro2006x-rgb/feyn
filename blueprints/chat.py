@@ -459,7 +459,8 @@ def hint():
         'あなたは学習アプリの「ヒント係」です。以下は、キャラクター「Feyn」が生徒に投げた質問です。'
         '生徒はこの質問にどう答えればいいか困っています。'
         '答えそのものや説明は絶対に言わないでください。考えるきっかけになるキーワードを1〜2つだけ、'
-        '短い言葉で提示してください（例:「浮力」「エネルギー保存」）。文章での説明はしないこと。'
+        '短い言葉で提示してください（例:「浮力」「エネルギー保存」）。文章での説明はしないこと。\n'
+        + tutoring.SAFETY_RULES
     )
     result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint',
                                 conv_id=core.chat_sessions[session_key].get('conv_id'))
@@ -485,7 +486,8 @@ def reveal():
     instruction = (
         f'あなたは{subject}の先生です。キャラクターの演技はせず、素直な解説者として答えてください。'
         '生徒からの質問に対して、高校生にも分かるように3〜4文程度で簡潔に説明してください。'
-        '数式を書くときは必ずLaTeX記法にして、インラインは $ で、独立した式は $$ で囲んでください。'
+        '数式を書くときは必ずLaTeX記法にして、インラインは $ で、独立した式は $$ で囲んでください。\n'
+        + tutoring.SAFETY_RULES
     )
     result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal',
                                 conv_id=core.chat_sessions[session_key].get('conv_id'))

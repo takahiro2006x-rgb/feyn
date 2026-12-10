@@ -130,6 +130,24 @@
       </div>
     </aside>
 
+    <!-- ===== 生まれた年と月（このしくみより前に登録した生徒に、一度だけ聞く。18歳未満なら保護者の同意も） ===== -->
+    <div class="modal-overlay" id="birthModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="birthTitle">
+      <div class="modal-card birth-card">
+        <div class="modal-title" id="birthTitle">生まれた年と月を教えてください</div>
+        <div class="modal-text">年齢の確認のために使います（日は聞きません）。一度だけの質問です。</div>
+        <div class="birth-row">
+          <select id="birthYear" class="field" aria-label="生まれた年"></select>
+          <select id="birthMonth" class="field" aria-label="生まれた月"></select>
+        </div>
+        <div class="consent-box" id="birthConsentBox" hidden>
+          <label class="consent-check"><input type="checkbox" id="birthConsent"> 保護者の方の同意を得ています</label>
+          <div class="modal-text">18歳未満の方は、保護者の方と一緒に<a href="/terms" target="_blank" rel="noopener">利用規約</a>と<a href="/privacy" target="_blank" rel="noopener">プライバシーポリシー</a>を読んで、同意をもらってください。</div>
+        </div>
+        <div id="birthError" class="modal-error" role="alert"></div>
+        <button id="birthSave" class="btn-primary" type="button">保存してはじめる</button>
+      </div>
+    </div>
+
     <!-- ===== 使い方ガイド（初回登録後に3枚のカードで表示。内容はscript.jsのONBOARDING_STEPS） ===== -->
     <div class="onboarding-overlay" id="onboardingOverlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
       <div class="onboarding-card">

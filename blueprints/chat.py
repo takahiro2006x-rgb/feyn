@@ -10,6 +10,7 @@ from flask import Blueprint, jsonify, request, session
 import core
 import gap_analyzer
 import llm
+import minors
 import tutoring
 
 chat_bp = Blueprint('chat', __name__)
@@ -19,6 +20,12 @@ chat_bp = Blueprint('chat', __name__)
 def start():
     if not session.get('user_id'):
         return jsonify({'error': 'ログインしてください'}), 401
+
+    # 生まれた年と月をまだ聞いていない生徒は、先に答えてもらう（18歳未満なら保護者の同意も）
+    with core.get_db() as conn:
+        me = conn.execute('SELECT role, birth_year FROM users WHERE id = ?', (session['user_id'],)).fetchone()
+    if minors.needs_birth_info(me):
+        return jsonify({'error': '始める前に、生まれた年と月を教えてください。', 'birth_required': True}), 403
 
     data          = request.get_json() or {}
     subject       = data.get('subject', '物理')

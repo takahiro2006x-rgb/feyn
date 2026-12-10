@@ -665,6 +665,16 @@ a { color: inherit; }
 .modal-text { font-size: 14px; color: var(--ink-soft); }
 .modal-error { min-height: 20px; font-size: 14px; font-weight: 700; color: var(--red); }
 
+/* 生まれた年と月・保護者の同意 */
+.birth-card { width: min(400px, 100%); }
+.birth-row { display: flex; gap: 8px; }
+.birth-row .field { flex: 1; min-width: 0; }
+.consent-box { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.consent-box[hidden] { display: none; }
+.consent-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.consent-check input { width: 20px; height: 20px; flex-shrink: 0; }
+.consent-box a { color: var(--ink); }
+
 /* 使い方ガイド */
 .onboarding-card {
   width: min(400px, 100%);

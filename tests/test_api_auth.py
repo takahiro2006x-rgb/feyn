@@ -7,6 +7,7 @@ def test_signup_creates_student_by_default(client):
     resp = client.post('/api/signup', json={
         'name': 'テスト太郎', 'email': 'a@example.com', 'password': 'testpass123',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     })
     assert resp.status_code == 200
     assert resp.get_json()['role'] == 'student'
@@ -35,6 +36,7 @@ def test_signup_rejects_short_password(client):
     resp = client.post('/api/signup', json={
         'name': 'テスト太郎', 'email': 'd@example.com', 'password': 'short',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     })
     assert resp.status_code == 400
 
@@ -43,6 +45,7 @@ def test_signup_duplicate_email_returns_409(client):
     payload = {
         'name': 'テスト太郎', 'email': 'dup@example.com', 'password': 'testpass123',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     }
     assert client.post('/api/signup', json=payload).status_code == 200
     resp = client.post('/api/signup', json=payload)
@@ -53,6 +56,7 @@ def test_login_with_correct_password_succeeds(client):
     client.post('/api/signup', json={
         'name': 'テスト太郎', 'email': 'e@example.com', 'password': 'testpass123',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     })
     client.post('/api/logout')
     resp = client.post('/api/login', json={'email': 'e@example.com', 'password': 'testpass123'})
@@ -63,6 +67,7 @@ def test_login_with_wrong_password_fails(client):
     client.post('/api/signup', json={
         'name': 'テスト太郎', 'email': 'f@example.com', 'password': 'testpass123',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     })
     client.post('/api/logout')
     resp = client.post('/api/login', json={'email': 'f@example.com', 'password': 'wrongpass'})
@@ -98,6 +103,7 @@ def test_password_reset_flow(client):
     client.post('/api/signup', json={
         'name': 'テスト太郎', 'email': 'reset@example.com', 'password': 'testpass123',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     })
 
     q_resp = client.post('/api/security-question', json={'email': 'reset@example.com'})
@@ -130,6 +136,7 @@ def test_signup_accepts_loose_emails_on_purpose(client):
         resp = client.post('/api/signup', json={
             'name': 'テスト太郎', 'email': loose, 'password': 'testpass123',
             'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+            'birth_year': 2000, 'birth_month': 1,
         })
         assert resp.status_code == 200, loose
         client.post('/api/logout')
@@ -139,5 +146,6 @@ def test_signup_still_requires_an_at_sign(client):
     resp = client.post('/api/signup', json={
         'name': 'テスト太郎', 'email': 'no-at-sign', 'password': 'testpass123',
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,
     })
     assert resp.status_code == 400

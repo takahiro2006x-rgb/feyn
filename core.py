@@ -280,6 +280,12 @@ def init_db():
         db.add_column_if_missing(conn, 'api_calls', 'input_tokens INTEGER')
         db.add_column_if_missing(conn, 'api_calls', 'output_tokens INTEGER')
         db.add_column_if_missing(conn, 'api_calls', 'conv_id TEXT')
+        # 未成年の確認: 生まれた年と月（日は聞かない。年齢は保存せず毎回計算する）と、保護者の同意（18歳未満のとき）。
+        # 既存のユーザーは NULL のまま。次のログインのときに一度だけ聞く（minors.py）
+        db.add_column_if_missing(conn, 'users', 'birth_year INTEGER')
+        db.add_column_if_missing(conn, 'users', 'birth_month INTEGER')
+        db.add_column_if_missing(conn, 'users', 'guardian_consent INTEGER NOT NULL DEFAULT 0')
+        db.add_column_if_missing(conn, 'users', 'guardian_consent_at TIMESTAMP')
 
         # 3. よく使う検索のためのインデックス（追加のみ。IF NOT EXISTS なので何度実行しても安全）
         for index_sql in INDEXES:

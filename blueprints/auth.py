@@ -5,10 +5,33 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import core
 import db
+import minors
 import ratelimit
 import schools
 
 auth_bp = Blueprint('auth', __name__)
+
+GUARDIAN_REQUIRED_MESSAGE = ('18歳未満の方は、保護者の方の同意が必要です。'
+                             '保護者の方と一緒に利用規約とプライバシーポリシーを読んで、チェックを入れてください')
+
+
+def _truthy(value):
+    return value in (True, 1, '1', 'true', 'on', 'yes')
+
+
+def _birth_and_consent(data):
+    """生まれた年と月・保護者の同意を確かめる。
+    戻り値: (エラー応答 or None, 年, 月, 同意したか)。18歳未満で同意が無ければエラー"""
+    today = core.today_jst()
+    try:
+        birth_year, birth_month = minors.parse_birth(data.get('birth_year'), data.get('birth_month'), today)
+    except ValueError as e:
+        return (jsonify({'error': str(e), 'birth_required': True}), 400), None, None, False
+    consent = _truthy(data.get('guardian_consent'))
+    if not minors.guardian_ok(birth_year, birth_month, consent, today):
+        return (jsonify({'error': GUARDIAN_REQUIRED_MESSAGE, 'guardian_required': True}), 400), None, None, False
+    # 同意を記録するのは18歳未満のときだけ（18歳以上のチェックは記録しない）
+    return None, birth_year, birth_month, consent and minors.is_minor(birth_year, birth_month, today)
 
 
 def _too_many_attempts(scope, account=None):
@@ -77,17 +100,28 @@ def signup():
     if not security_answer:
         return jsonify({'error': '秘密の質問の答えを入力してください'}), 400
 
+    # 生徒は、生まれた年と月を聞く（18歳未満なら保護者の同意が必要）。先生アカウントには聞かない
+    birth_year = birth_month = None
+    consent = False
+    if role == 'student':
+        error, birth_year, birth_month, consent = _birth_and_consent(data)
+        if error:
+            return error
+
     school_id = school_id or core.default_school_id()
 
     try:
         with core.get_db() as conn:
             conn.execute(
-                'INSERT INTO users (email, name, password_hash, role, security_question, security_answer_hash, last_login, school_id, onboarded) '
-                'VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)',
+                'INSERT INTO users (email, name, password_hash, role, security_question, security_answer_hash, last_login, '
+                'school_id, onboarded, birth_year, birth_month, guardian_consent, guardian_consent_at) '
+                'VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, '
+                'CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END)',
                 (email, name, generate_password_hash(password), role,
                  security_question, generate_password_hash(security_answer), school_id,
                  # 使い方ガイドは生徒にだけ出す（先生は最初から表示済み扱い）
-                 0 if role == 'student' else 1)
+                 0 if role == 'student' else 1,
+                 birth_year, birth_month, 1 if consent else 0, 1 if consent else 0)
             )
             conn.commit()
             user = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
@@ -224,6 +258,35 @@ def reset_password():
     return jsonify({'ok': True})
 
 
+@auth_bp.route('/api/profile/birth', methods=['POST'])
+def set_birth():
+    """このしくみより前に登録した生徒に、生まれた年と月を一度だけ聞く（18歳未満なら保護者の同意も）。
+    一度登録したら、ここからは変えられない（あとで年齢をずらして同意を外すことができないように）"""
+    if not session.get('user_id'):
+        return jsonify({'error': 'ログインしてください'}), 401
+    with core.get_db() as conn:
+        user = conn.execute('SELECT role, birth_year FROM users WHERE id = ?', (session['user_id'],)).fetchone()
+    if not user:
+        return jsonify({'error': 'アカウントが見つかりません'}), 404
+    if user['role'] != 'student':
+        return jsonify({'error': '先生アカウントでは登録しません'}), 400
+    if user['birth_year']:
+        return jsonify({'error': '生まれた年と月は、すでに登録されています'}), 409
+
+    error, birth_year, birth_month, consent = _birth_and_consent(request.get_json(silent=True) or {})
+    if error:
+        return error
+    with core.get_db() as conn:
+        conn.execute(
+            'UPDATE users SET birth_year = ?, birth_month = ?, guardian_consent = ?, '
+            'guardian_consent_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END '
+            'WHERE id = ? AND birth_year IS NULL',
+            (birth_year, birth_month, 1 if consent else 0, 1 if consent else 0, session['user_id'])
+        )
+        conn.commit()
+    return jsonify({'ok': True})
+
+
 @auth_bp.route('/api/onboarding/complete', methods=['POST'])
 def complete_onboarding():
     """初回の使い方ガイドを見終わった（またはスキップした）ことを記録する"""
@@ -312,7 +375,8 @@ def me():
     today = core.today_jst_str()
     with core.get_db() as conn:
         user = conn.execute(
-            'SELECT security_question, subscription_status, onboarded, subscription_cancel_at FROM users WHERE id = ?',
+            'SELECT role, birth_year, security_question, subscription_status, onboarded, subscription_cancel_at '
+            'FROM users WHERE id = ?',
             (session['user_id'],)
         ).fetchone()
         rows = conn.execute(
@@ -335,6 +399,8 @@ def me():
         'role':                  session.get('user_role', 'student'),
         'has_security_question': bool(user and user['security_question']),
         'show_onboarding':       bool(user and user['onboarded'] == 0),
+        # 生まれた年と月をまだ聞いていない生徒（このしくみより前に登録した人）。画面で一度だけ聞く
+        'needs_birth_info':      minors.needs_birth_info(user),
         'total_clears':          sum(subject_clears.values()),
         'subject_clears':        subject_clears,
         'due_reviews':           due,

@@ -549,6 +549,7 @@ async function startSession(unit, { topic = null } = {}) {
     refreshLives();
     if (data.error) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
+      else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
       else addNotice(data.error, { error: true });
       return;
     }
@@ -649,6 +650,7 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
     refreshLives();
     if (data.error) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
+      else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
       else addNotice(data.error, { error: true });
       return;
     }
@@ -1450,6 +1452,65 @@ document.querySelectorAll('.subject').forEach(el => {
 // ===== 起動 =====
 applySubjectColor(currentSubject);
 
+// ===== 生まれた年と月（以前からいる生徒に一度だけ聞く。サーバーの minors.py と同じ数え方） =====
+// 誕生月が終わるまでは、まだその歳になっていないとみなす（安全側）
+function ageFromBirth(year, month, today = new Date()) {
+  let age = today.getFullYear() - year;
+  if (today.getMonth() + 1 <= month) age -= 1;
+  return age;
+}
+
+function fillBirthSelects(yearEl, monthEl) {
+  const now = new Date().getFullYear();
+  yearEl.innerHTML = '<option value="">年</option>' +
+    Array.from({ length: 95 }, (_, i) => now - 6 - i).map(y => `<option value="${y}">${y}年</option>`).join('');
+  monthEl.innerHTML = '<option value="">月</option>' +
+    Array.from({ length: 12 }, (_, i) => i + 1).map(m => `<option value="${m}">${m}月</option>`).join('');
+}
+
+const birthModal = document.getElementById('birthModal');
+let afterBirthSaved = null;
+
+function updateBirthConsent() {
+  const y = Number(document.getElementById('birthYear').value);
+  const m = Number(document.getElementById('birthMonth').value);
+  const minor = y && m && ageFromBirth(y, m) < 18;
+  document.getElementById('birthConsentBox').hidden = !minor;
+}
+
+function openBirthModal(onSaved) {
+  afterBirthSaved = onSaved || null;
+  const yearEl = document.getElementById('birthYear');
+  if (!yearEl.options.length) fillBirthSelects(yearEl, document.getElementById('birthMonth'));
+  document.getElementById('birthError').textContent = '';
+  birthModal.style.display = 'flex';
+  yearEl.focus();
+}
+
+document.getElementById('birthYear').addEventListener('change', updateBirthConsent);
+document.getElementById('birthMonth').addEventListener('change', updateBirthConsent);
+document.getElementById('birthSave').addEventListener('click', async () => {
+  const error = document.getElementById('birthError');
+  const body = {
+    birth_year:  document.getElementById('birthYear').value,
+    birth_month: document.getElementById('birthMonth').value,
+    guardian_consent: document.getElementById('birthConsent').checked,
+  };
+  if (!body.birth_year || !body.birth_month) { error.textContent = '生まれた年と月を選んでください'; return; }
+  try {
+    const res = await fetch('/api/profile/birth', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok && res.status !== 409) { error.textContent = data.error || '保存できませんでした'; return; }
+    birthModal.style.display = 'none';
+    if (afterBirthSaved) afterBirthSaved();
+  } catch (e) {
+    error.textContent = '通信に失敗しました。もう一度お試しください';
+  }
+});
+
+
 async function init() {
   try {
     const res = await fetch('/api/me');
@@ -1463,7 +1524,12 @@ async function init() {
     renderLivesDisplay(user.lives_status);
     setInterval(refreshLives, 60000);
 
-    if (user.show_onboarding) openOnboarding({ firstTime: true });
+    // 生まれた年と月をまだ聞いていない生徒には、先に一度だけ聞く（そのあとで使い方ガイド）
+    if (user.needs_birth_info) {
+      openBirthModal(() => { if (user.show_onboarding) openOnboarding({ firstTime: true }); });
+    } else if (user.show_onboarding) {
+      openOnboarding({ firstTime: true });
+    }
 
     if (!user.has_security_question) {
       document.getElementById('securityBtn').style.display = 'block';

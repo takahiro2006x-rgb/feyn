@@ -11,7 +11,7 @@ LP・利用規約・プライバシーポリシー・特商法の表記を調べ
 - example.com などのダミーのメールアドレス・URL
 - 「下書き」「雛形」の表記
 - 設定の組み合わせの間違い: ALLOW_MINORS=true なのに AI_PROVIDER=gemini（このままだとアプリが起動しない）、
-  AI_PROVIDER が知らない値
+  AI_PROVIDER が知らない値、AI_MODELS_<提供元> にほかの提供元のモデル名がある（そのモデルは使われない）
 注意（失敗にはしない）:
 - 相談の送り先（環境変数 CONTACT_EMAIL）が未設定で、LPの相談ボタンが「準備中」になっている
 - ALLOW_MINORS=true なのに、その提供元のAPIキーがこの環境に無い（本番は Render の Environment を確かめる）
@@ -98,6 +98,10 @@ def check_settings(environ=None):
         ai_config.check_settings(provider, allow)
     except ai_config.ConfigError as e:
         errors.append(str(e))
+    # AI_MODELS_<提供元> に、ほかの提供元のモデル名がある（アプリはそのモデルを使わないが、設定の間違い）
+    rejected = ai_config.rejected_models_message(provider, environ)
+    if rejected:
+        errors.append(rejected)
     if allow and not ai_config.has_api_key(provider, environ):
         warnings.append(f'ALLOW_MINORS=true ですが、{ai_config.API_KEY_ENV[provider]} がこの環境にありません'
                         '（本番では Render の Environment に入っているかを確かめる）')

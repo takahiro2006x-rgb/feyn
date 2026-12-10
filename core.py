@@ -34,6 +34,7 @@ AI_PROVIDER = ai_config.provider()
 ALLOW_MINORS = ai_config.allow_minors()
 BILLING_ENABLED = ai_config.billing_enabled()
 ai_config.check_settings(AI_PROVIDER, ALLOW_MINORS)
+ai_config.log_rejected_models(AI_PROVIDER)   # AI_MODELS_<提供元> に、ほかの提供元のモデル名があれば知らせる（使わない）
 
 DEFAULT_TEACHER_CODE = 'FEYN_TEACHER_2024'
 TEACHER_CODE = os.environ.get('TEACHER_CODE') or DEFAULT_TEACHER_CODE

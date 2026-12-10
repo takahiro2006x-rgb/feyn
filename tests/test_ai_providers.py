@@ -257,3 +257,20 @@ def test_refusals_become_a_gentle_reply(student_client, use_provider, name):
     use_provider(name, FAKES[name](refuse=True))
     reply = _start(student_client).get_json()['reply']
     assert '勉強の話に戻ろう' in reply
+
+
+def test_other_providers_model_names_are_not_used(caplog):
+    """AI_MODELS_ANTHROPIC にまちがえて gemini などのモデル名を入れても、そのモデルには送らない"""
+    import logging
+    env = {'AI_MODELS_ANTHROPIC': 'gemini-2.5-flash, claude-sonnet-5-5, llama-3.3-70b'}
+    assert ai_config.models_for('anthropic', env) == ['claude-sonnet-5-5']
+    assert ai_config.rejected_models('anthropic', env) == ['gemini-2.5-flash', 'llama-3.3-70b']
+    with caplog.at_level(logging.WARNING, logger='feyn'):
+        message = ai_config.log_rejected_models('anthropic', env)
+    assert 'gemini-2.5-flash' in caplog.text and 'AI_MODELS_ANTHROPIC' in message
+    # 全部ちがう提供元なら、既定の並びに戻す
+    env = {'AI_MODELS_ANTHROPIC': 'gpt-6-luna'}
+    assert ai_config.models_for('anthropic', env) == ai_config.DEFAULT_MODELS['anthropic']
+    # 正しい設定なら何も言わない
+    assert ai_config.log_rejected_models('anthropic', {'AI_MODELS_ANTHROPIC': 'claude-haiku-5-5'}) is None
+    assert ai_config.rejected_models('openai', {}) == []

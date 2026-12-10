@@ -27,7 +27,7 @@ cp .env.example .env
 | `GEMINI_API_KEY` | `AI_PROVIDER=gemini` のとき必須。Gemini のAPIキー |
 | `ANTHROPIC_API_KEY` | `AI_PROVIDER=anthropic` のとき必須。Claude のAPIキー |
 | `OPENAI_API_KEY` | `AI_PROVIDER=openai` のとき必須。OpenAI のAPIキー |
-| `AI_MODELS_GEMINI` / `AI_MODELS_ANTHROPIC` / `AI_MODELS_OPENAI` | 任意。使うモデルの並び（カンマ区切り。1番目から順に使い、使えなければ次へ）。未設定なら `ai_config.py` の初期値 |
+| `AI_MODELS_GEMINI` / `AI_MODELS_ANTHROPIC` / `AI_MODELS_OPENAI` | 任意。使うモデルの並び（カンマ区切り。1番目から順に使い、使えなければ次へ）。未設定なら `ai_config.py` の初期値。ほかの提供元のモデル名（例: `AI_MODELS_ANTHROPIC` に `gemini-…`）は使わず、起動時のログと公開前チェックで知らせる |
 | `AI_YEN_PER_USD` | 任意。運営の画面の概算の費用に使う為替（未設定なら150） |
 | `ALLOW_MINORS` | 18歳未満が使えるか（初期値 `false`）。`false` の間は18歳未満の新規登録を断り、以前からいる18歳未満は新しい会話を始められない。`AI_PROVIDER=gemini` と一緒に `true` にすると起動しない |
 | `BILLING_ENABLED` | 有料プランの案内・申し込みを出すか（初期値 `false`）。ライフ制と Stripe の Webhook はそのまま |

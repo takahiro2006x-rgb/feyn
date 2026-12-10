@@ -67,15 +67,43 @@ def provider(environ=None):
     return value
 
 
-def models_for(name, environ=None):
-    """提供元のモデルの一覧（使う順）。AI_MODELS_<提供元> があれば、それで並びごと差し替える"""
-    environ = os.environ if environ is None else environ
+def _override_models(name, environ):
+    """AI_MODELS_<提供元> に書かれたモデル名（書かれていなければ空のリスト）"""
     override = (environ.get(f'AI_MODELS_{name.upper()}') or '').strip()
-    if override:
-        models = [m.strip() for m in override.split(',') if m.strip()]
-        if models:
-            return models
-    return list(DEFAULT_MODELS[name])
+    return [m.strip() for m in override.split(',') if m.strip()]
+
+
+def models_for(name, environ=None):
+    """提供元のモデルの一覧（使う順）。AI_MODELS_<提供元> があれば、それで並びごと差し替える。
+    ただし、ほかの提供元のモデル名（例: AI_MODELS_ANTHROPIC に gemini-…）は使わない。
+    会話が思っていない提供元に送られないようにするため（rejected_models・log_rejected_models で知らせる）。
+    使えるモデルが1つも残らなければ、既定の並びを使う"""
+    environ = os.environ if environ is None else environ
+    kept = [m for m in _override_models(name, environ) if provider_of_model(m) == name]
+    return kept or list(DEFAULT_MODELS[name])
+
+
+def rejected_models(name, environ=None):
+    """AI_MODELS_<提供元> に書かれているが、その提供元のモデルではないので使わないモデル名"""
+    environ = os.environ if environ is None else environ
+    return [m for m in _override_models(name, environ) if provider_of_model(m) != name]
+
+
+def rejected_models_message(name, environ=None):
+    rejected = rejected_models(name, environ)
+    if not rejected:
+        return None
+    return (f'AI_MODELS_{name.upper()} に、{PROVIDER_LABELS.get(name, name)} ではないモデル名があるので使いません: '
+            f'{", ".join(rejected)}（会話がほかの提供元に送られないようにするため）。'
+            f'使うモデル: {", ".join(models_for(name, environ))}')
+
+
+def log_rejected_models(name, environ=None):
+    """起動時に1回呼ぶ。使わないモデル名があればログで知らせる"""
+    message = rejected_models_message(name, environ)
+    if message:
+        logging.getLogger('feyn').warning(message)
+    return message
 
 
 def provider_of_model(model):

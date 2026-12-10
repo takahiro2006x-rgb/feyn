@@ -73,3 +73,12 @@ def test_switched_provider_without_the_key_is_a_warning():
     assert errors == [] and 'AI_PROVIDER=anthropic' in warnings[0] and 'ANTHROPIC_API_KEY' in warnings[0]
     errors, warnings, _ = checker.check_settings({'AI_PROVIDER': 'anthropic', 'ANTHROPIC_API_KEY': 'sk-ant-xxx'})
     assert errors == [] and warnings == []
+
+
+def test_other_providers_model_names_are_an_error():
+    errors, _, _ = checker.check_settings({'AI_PROVIDER': 'anthropic', 'ANTHROPIC_API_KEY': 'sk-ant-xxx',
+                                           'AI_MODELS_ANTHROPIC': 'claude-haiku-5-5,gemini-2.5-flash'})
+    assert len(errors) == 1 and 'gemini-2.5-flash' in errors[0] and 'AI_MODELS_ANTHROPIC' in errors[0]
+    errors, warnings, _ = checker.check_settings({'AI_PROVIDER': 'anthropic', 'ANTHROPIC_API_KEY': 'sk-ant-xxx',
+                                                  'AI_MODELS_ANTHROPIC': 'claude-haiku-5-5'})
+    assert errors == [] and warnings == []

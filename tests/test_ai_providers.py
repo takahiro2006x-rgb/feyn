@@ -171,7 +171,11 @@ FAKES = {'anthropic': FakeAnthropic, 'openai': FakeOpenAI}
 
 def _instruction_of(name, call):
     if name == 'anthropic':
-        return call['system']
+        system = call['system']
+        # プロンプトキャッシュの印を付けたブロックの形（[{type: text, text: ..., cache_control: ...}]）でも読む
+        if isinstance(system, list):
+            return ''.join(block.get('text', '') for block in system)
+        return system
     return call['messages'][0]['content'] if call['messages'][0]['role'] == 'system' else ''
 
 

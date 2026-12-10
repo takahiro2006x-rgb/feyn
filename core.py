@@ -310,6 +310,9 @@ def init_db():
         db.add_column_if_missing(conn, 'api_calls', 'conv_id TEXT')
         # 失敗したときのエラーの種類（llm.classify_error。クレジット切れを運営の画面で知らせるため）
         db.add_column_if_missing(conn, 'api_calls', 'error_kind TEXT')
+        # Claude のプロンプトキャッシュの書き込み・読み込みのトークン数（費用の計算用。input_tokens には含まれない）
+        db.add_column_if_missing(conn, 'api_calls', 'cache_write_tokens INTEGER')
+        db.add_column_if_missing(conn, 'api_calls', 'cache_read_tokens INTEGER')
         # 未成年の確認: 生まれた年と月（日は聞かない。年齢は保存せず毎回計算する）と、保護者の同意（18歳未満のとき）。
         # 既存のユーザーは NULL のまま。次のログインのときに一度だけ聞く（minors.py）
         db.add_column_if_missing(conn, 'users', 'birth_year INTEGER')
@@ -433,7 +436,8 @@ def log_api_call(model, endpoint, success, usage=None, conv_id=None, error=None)
     """AIの呼び出しを1回記録する（成否・提供元・入力と出力のトークン数・どの会話か）。
     運営の画面で、使用量と提供元ごとの概算の費用を見るために使う。usage は (入力, 出力)。
     error（失敗したときの例外）を渡すと、エラーの種類も記録する。クレジット切れはログにも分かる形で出す"""
-    input_tokens, output_tokens = usage if usage else (None, None)
+    # usage は (入力, 出力) か、Claude なら (入力, 出力, キャッシュの書き込み, キャッシュの読み込み)
+    input_tokens, output_tokens, cache_write, cache_read = (list(usage or ()) + [None] * 4)[:4]
     provider = ai_config.provider_of_model(model)
     error_kind = llm.classify_error(error) if (error is not None and not success) else None
     if error_kind == llm.ERROR_CREDIT:
@@ -442,10 +446,10 @@ def log_api_call(model, endpoint, success, usage=None, conv_id=None, error=None)
     try:
         with get_db() as conn:
             conn.execute(
-                'INSERT INTO api_calls (model, endpoint, success, provider, input_tokens, output_tokens, conv_id, error_kind) '
-                'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO api_calls (model, endpoint, success, provider, input_tokens, output_tokens, conv_id, error_kind, '
+                'cache_write_tokens, cache_read_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 (model, endpoint, 1 if success else 0, provider,
-                 input_tokens, output_tokens, conv_id, error_kind)
+                 input_tokens, output_tokens, conv_id, error_kind, cache_write, cache_read)
             )
             conn.commit()
     except Exception:
@@ -546,7 +550,8 @@ def compute_ai_costs(days=30, now=None):
     with get_db() as conn:
         rows = conn.execute(
             'SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, '
-            'SUM(output_tokens) AS output_tokens FROM api_calls '
+            'SUM(output_tokens) AS output_tokens, SUM(cache_write_tokens) AS cache_write_tokens, '
+            'SUM(cache_read_tokens) AS cache_read_tokens FROM api_calls '
             'WHERE success = 1 AND input_tokens IS NOT NULL AND created_at >= ? '
             'GROUP BY provider, model',
             (since,)
@@ -563,12 +568,18 @@ def compute_ai_costs(days=30, now=None):
         name = r['provider'] or ai_config.provider_of_model(r['model'])
         p = providers.setdefault(name, {
             'provider': name, 'label': ai_config.PROVIDER_LABELS.get(name, name),
-            'calls': 0, 'input_tokens': 0, 'output_tokens': 0, 'cost_yen': 0.0,
+            'calls': 0, 'input_tokens': 0, 'output_tokens': 0, 'cache_read_tokens': 0, 'cost_yen': 0.0,
             'cost_complete': True, 'models': [],
         })
-        cost = ai_config.estimate_cost_yen(r['model'], r['input_tokens'], r['output_tokens'])
+        cache_write = int(r['cache_write_tokens'] or 0)
+        cache_read = int(r['cache_read_tokens'] or 0)
+        cost = ai_config.estimate_cost_yen(r['model'], r['input_tokens'], r['output_tokens'],
+                                           cache_write_tokens=cache_write, cache_read_tokens=cache_read)
+        # 入力トークンは、キャッシュの書き込み・読み込みも含めた全部（画面では「うちキャッシュから」を別に出す）
+        all_input = int(r['input_tokens'] or 0) + cache_write + cache_read
         p['calls'] += r['calls']
-        p['input_tokens'] += int(r['input_tokens'] or 0)
+        p['input_tokens'] += all_input
+        p['cache_read_tokens'] += cache_read
         p['output_tokens'] += int(r['output_tokens'] or 0)
         if cost is None:
             p['cost_complete'] = False   # 料金の分からないモデルがある（Groq など）
@@ -576,7 +587,7 @@ def compute_ai_costs(days=30, now=None):
             p['cost_yen'] += cost
         p['models'].append({
             'model': r['model'], 'calls': r['calls'],
-            'input_tokens': int(r['input_tokens'] or 0), 'output_tokens': int(r['output_tokens'] or 0),
+            'input_tokens': all_input, 'cache_read_tokens': cache_read, 'output_tokens': int(r['output_tokens'] or 0),
             'cost_yen': None if cost is None else round(cost, 2),
         })
     result = []

@@ -133,12 +133,26 @@ def yen_per_usd(environ=None):
         return 150.0
 
 
-def estimate_cost_yen(model, input_tokens, output_tokens, environ=None):
-    """トークン数から概算の費用（円）。料金の分からないモデルは None"""
+# プロンプトキャッシュの料金（入力の料金に掛ける倍率。書き込みは5分のキャッシュ）。2026-12-11 に Claude API の資料で確認:
+#   書き込み 1.25倍、読み込み 0.1倍（Claude Sonnet 5.5 は 0.05倍）
+#   Anthropic の返事の usage では、input_tokens にキャッシュの分は含まれず、
+#   cache_creation_input_tokens（書き込み）・cache_read_input_tokens（読み込み）として別に返ってくる
+CACHE_WRITE_MULTIPLIER = 1.25
+CACHE_READ_MULTIPLIER = {'claude-sonnet-5-5': 0.05}
+DEFAULT_CACHE_READ_MULTIPLIER = 0.1
+
+
+def estimate_cost_yen(model, input_tokens, output_tokens, environ=None, cache_write_tokens=0, cache_read_tokens=0):
+    """トークン数から概算の費用（円）。料金の分からないモデルは None。
+    input_tokens はキャッシュを使わなかった入力。キャッシュの書き込み・読み込みは別に渡す"""
     price = PRICES_USD_PER_MTOK.get(model)
     if price is None:
         return None
-    usd = ((input_tokens or 0) * price[0] + (output_tokens or 0) * price[1]) / 1_000_000
+    read_multiplier = CACHE_READ_MULTIPLIER.get(model, DEFAULT_CACHE_READ_MULTIPLIER)
+    usd = ((input_tokens or 0) * price[0]
+           + (cache_write_tokens or 0) * price[0] * CACHE_WRITE_MULTIPLIER
+           + (cache_read_tokens or 0) * price[0] * read_multiplier
+           + (output_tokens or 0) * price[1]) / 1_000_000
     return usd * yen_per_usd(environ)
 
 

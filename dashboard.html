@@ -1390,7 +1390,7 @@
           <tr>
             <td><strong>${escHtml(p.label)}</strong><div class="td-name-email">${p.models.map(m => escHtml(m.model)).join('・')}</div></td>
             <td>${Number(p.conversations)}</td>
-            <td>${Number(p.input_tokens).toLocaleString('ja-JP')}</td>
+            <td>${Number(p.input_tokens).toLocaleString('ja-JP')}${p.cache_read_tokens ? `<div class="td-name-email">うちキャッシュから ${Number(p.cache_read_tokens).toLocaleString('ja-JP')}</div>` : ''}</td>
             <td>${Number(p.output_tokens).toLocaleString('ja-JP')}</td>
             <td>${p.cost_complete ? yen(p.cost_yen) : (p.cost_yen > 0 ? yen(p.cost_yen) + '＋不明分' : '不明（料金の登録なし）')}</td>
             <td>${yen(p.cost_per_conversation_yen)}</td>

@@ -85,7 +85,8 @@ def gemini_usage(response):
 def usage_of(response):
     """どの提供元の返事でも (入力, 出力) を取り出す（.usage を持つ共通の返事・Gemini の返事）"""
     usage = getattr(response, 'usage', None)
-    if isinstance(usage, tuple) and len(usage) == 2:
+    # Claude は (入力, 出力, キャッシュの書き込み, キャッシュの読み込み) の4つ
+    if isinstance(usage, tuple) and len(usage) in (2, 4):
         return usage
     return gemini_usage(response)
 

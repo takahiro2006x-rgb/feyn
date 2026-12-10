@@ -15,6 +15,7 @@ LP・利用規約・プライバシーポリシー・特商法の表記を調べ
 注意（失敗にはしない）:
 - 相談の送り先（環境変数 CONTACT_EMAIL）が未設定で、LPの相談ボタンが「準備中」になっている
 - ALLOW_MINORS=true なのに、その提供元のAPIキーがこの環境に無い（本番は Render の Environment を確かめる）
+- AI_PROVIDER を gemini 以外にしたのに、その提供元のAPIキーがこの環境に無い（会話を始められない）
 - 「使った人の声」が、まだ data-placeholder 付き（＝表示されない）のまま
 
 - LPは、実際に配信するときと同じ処理（landing_render.render_landing）で作ってから調べる。
@@ -100,6 +101,10 @@ def check_settings(environ=None):
     if allow and not ai_config.has_api_key(provider, environ):
         warnings.append(f'ALLOW_MINORS=true ですが、{ai_config.API_KEY_ENV[provider]} がこの環境にありません'
                         '（本番では Render の Environment に入っているかを確かめる）')
+    elif provider != ai_config.DEFAULT_PROVIDER and not ai_config.has_api_key(provider, environ):
+        # 提供元を切り替えたのにキーが無いと、起動はするが会話がすべて失敗する
+        warnings.append(f'AI_PROVIDER={provider} ですが、{ai_config.API_KEY_ENV[provider]} がこの環境にありません'
+                        '（このままだと会話を始められない。本番では Render の Environment を確かめる）')
     summary = (f'AI_PROVIDER={provider}・ALLOW_MINORS={"true" if allow else "false"}'
                f'（{"18歳未満も使える" if allow else "18歳以上だけ"}）・'
                f'BILLING_ENABLED={"true" if billing else "false"}（{"有料プランを出す" if billing else "有料プランを出さない"}）')

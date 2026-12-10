@@ -179,7 +179,8 @@ def analyze_session(client, models, subject, difficulty, transcript_rows, existi
                     response_format={'type': 'json_object'},
                 )
                 result = json.loads(resp.choices[0].message.content)
-                usage = (getattr(resp.usage, 'prompt_tokens', None), getattr(resp.usage, 'completion_tokens', None))                     if getattr(resp, 'usage', None) else None
+                usage = (getattr(resp.usage, 'prompt_tokens', None), getattr(resp.usage, 'completion_tokens', None)) \
+                    if getattr(resp, 'usage', None) else None
             elif provider in ('anthropic', 'openai'):
                 # Claude・OpenAI は JSON Schema でスキーマを強制する（Gemini の形のスキーマを変換して渡す）
                 module = llm_anthropic if provider == 'anthropic' else llm_openai

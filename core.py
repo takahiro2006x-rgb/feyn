@@ -552,6 +552,65 @@ def compute_ai_costs(days=30, now=None):
     }
 
 
+def compute_testers(today=None):
+    """運営の画面用: テスター（〜@feyn.test で登録した生徒）ごとの使い方と、全体の数字。会話の本文は含めない。
+    - 会話を始めた回数・完了した回数・最後に使った日は、利用状況の記録（events）から数える
+    - 「別の日に2回目」は、会話を始めた日（日本時間）が2日以上あるか
+    - 18歳未満かは、生まれた年と月から計算する（分からなければ None）"""
+    import emails
+    import minors
+    today = today or today_jst()
+    with get_db() as conn:
+        users = conn.execute(
+            'SELECT id, name, email, role, birth_year, birth_month, created_at FROM users '
+            "WHERE role = 'student' AND LOWER(email) LIKE ? ORDER BY id",
+            ('%@' + emails.TESTER_DOMAIN,)
+        ).fetchall()
+        ids = [u['id'] for u in users]
+        events = []
+        if ids:
+            placeholders = ','.join('?' * len(ids))
+            events = conn.execute(
+                f'SELECT user_id, event_type, created_at FROM events WHERE user_id IN ({placeholders}) '
+                "AND event_type IN ('conversation_started', 'conversation_completed', 'conversation_turn')",
+                ids
+            ).fetchall()
+    stats = {uid: {'started': 0, 'completed': 0, 'days': set(), 'last': None} for uid in ids}
+    for e in events:
+        s = stats[e['user_id']]
+        when = _as_utc_datetime(e['created_at'])
+        if e['event_type'] == 'conversation_started':
+            s['started'] += 1
+            day = to_jst_date(e['created_at'])
+            if day:
+                s['days'].add(day)
+        elif e['event_type'] == 'conversation_completed':
+            s['completed'] += 1
+        if when and (s['last'] is None or when > s['last']):
+            s['last'] = when
+    testers = []
+    for u in users:
+        s = stats[u['id']]
+        minor = (minors.is_minor(u['birth_year'], u['birth_month'], today) if u['birth_year'] else None)
+        testers.append({
+            'id': u['id'], 'name': u['name'], 'email': u['email'], 'minor': minor,
+            'registered_at': to_jst_str(u['created_at']),
+            'started': s['started'], 'completed': s['completed'],
+            'last_active': to_jst_str(s['last']) if s['last'] else None,
+            'returned_another_day': len(s['days']) >= 2,
+        })
+    return {
+        'domain': emails.TESTER_DOMAIN,
+        'summary': {
+            'registered': len(testers),
+            'minors': sum(1 for t in testers if t['minor']),
+            'completed_any': sum(1 for t in testers if t['completed'] > 0),
+            'returned_another_day': sum(1 for t in testers if t['returned_another_day']),
+        },
+        'testers': testers,
+    }
+
+
 def log_event(event_type, user_id=None, conv_id=None, subject=None, mode=None, turn=None):
     """利用状況のイベントを1件記録する。記録の失敗で本来の処理を止めないよう、例外は外に出さない。
     DBの接続を自分で開くので、with get_db() の中からは呼ばないこと（接続を二重に使わないため）"""

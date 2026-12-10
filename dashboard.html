@@ -536,6 +536,22 @@
     .safety-msg b { color: var(--ink-soft); }
     .safety-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--ink-soft); }
 
+    /* ===== テスター（運営アカウントだけ） ===== */
+    .tester-box { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+    .tester-box[hidden] { display: none; }
+    .tester-title { font-size: 16px; font-weight: 900; }
+    .tester-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .tester-tile { padding: 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+    .tester-tile .label { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+    .tester-tile .value { font-size: 24px; font-weight: 900; }
+    .tester-tile .sub { font-size: 12px; color: var(--ink-soft); }
+    .tester-box details summary { cursor: pointer; font-size: 14px; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+    .tester-table { overflow-x: auto; }
+    @media (max-width: 600px) {
+      .tester-box { padding: 16px; }
+      .tester-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     /* ===== 運営アカウントの閲覧の記録 ===== */
     .access-log { display: flex; flex-direction: column; }
     .access-row {
@@ -577,6 +593,16 @@
 
     <!-- 見ている範囲。先生: 自分の塾・学校（入っていなければ先生コードの入力）／運営: 組織の切り替え -->
     <section class="scope-bar" id="scopeBar" hidden aria-live="polite"></section>
+
+    <!-- 運営アカウントだけ: テスター（〜@feyn.test）全体の数字と、一人ずつの使い方（会話の本文は出さない） -->
+    <section class="tester-box" id="testerSection" hidden aria-labelledby="testerTitle">
+      <div class="tester-title" id="testerTitle">テスター（@feyn.test）</div>
+      <div class="tester-tiles" id="testerTiles"></div>
+      <details>
+        <summary>一人ずつ見る</summary>
+        <div class="tester-table" id="testerTable"></div>
+      </details>
+    </section>
 
     <!-- サマリーカード -->
     <div class="summary" id="summary">
@@ -1129,14 +1155,15 @@
       renderTable(allStudents);
       loadMetrics();
       loadStumbleMap();
-      if (viewer.kind === 'operator') { loadSafetyFlags(); loadAccessLogs(0); loadAiCosts(); }
+      if (viewer.kind === 'operator') { loadTesters(); loadSafetyFlags(); loadAccessLogs(0); loadAiCosts(); }
     }
 
     // ===== 見ている範囲 =====
     function renderScope(data) {
       const bar = document.getElementById('scopeBar');
       if (viewer.kind === 'operator') {
-        const options = [`<option value="">すべての組織（${(data.schools || []).reduce((n, sc) => n + sc.students, 0)}人）</option>`]
+        const options = [`<option value="">すべての組織（${(data.schools || []).reduce((n, sc) => n + sc.students, 0)}人）</option>`,
+                         `<option value="testers" ${scopeSchool === 'testers' ? 'selected' : ''}>テスター（@feyn.test）だけ</option>`]
           .concat((data.schools || []).map(sc => {
             const label = sc.is_default ? 'どこにも入っていない生徒' : sc.name;
             return `<option value="${sc.id}" ${String(sc.id) === String(scopeSchool) ? 'selected' : ''}>${escHtml(label)}（${Number(sc.students)}人）</option>`;
@@ -1193,6 +1220,47 @@
         error.textContent = '通信に失敗しました。もう一度お試しください';
         btn.disabled = false;
       }
+    }
+
+    // ===== テスター（運営アカウントだけ） =====
+    function testerTile(label, value, sub) {
+      return `<div class="tester-tile"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+    }
+
+    async function loadTesters() {
+      const section = document.getElementById('testerSection');
+      try {
+        const res = await fetch('/api/operator/testers');
+        const data = await res.json();
+        if (!res.ok) return;
+        section.hidden = false;
+        const s = data.summary;
+        document.getElementById('testerTiles').innerHTML =
+          testerTile('登録した人', `${Number(s.registered)}人`, `うち18歳未満 ${Number(s.minors)}人`) +
+          testerTile('1回でも完了', `${Number(s.completed_any)}人`, '') +
+          testerTile('別の日に2回目', `${Number(s.returned_another_day)}人`, '会話を始めた日が2日以上') +
+          testerTile('まだ使っていない', `${data.testers.filter(t => t.started === 0).length}人`, '');
+        const table = document.getElementById('testerTable');
+        if (data.testers.length === 0) {
+          table.innerHTML = '<div class="loading">まだテスターはいません（〜@feyn.test で登録した人）</div>';
+          return;
+        }
+        table.innerHTML = `
+          <table>
+            <thead><tr><th>テスター</th><th>18歳未満</th><th>登録日</th><th>始めた</th><th>完了</th><th>最後に使った日</th><th>別の日に2回目</th></tr></thead>
+            <tbody>${data.testers.map(t => `
+              <tr>
+                <td><a class="td-name" href="/dashboard/student/${Number(t.id)}" style="text-decoration:none;color:inherit;">
+                  <div class="td-name-main">${escHtml(t.name)}</div><div class="td-name-email">${escHtml(t.email)}</div></a></td>
+                <td>${t.minor === null ? '不明' : (t.minor ? 'はい' : '—')}</td>
+                <td class="td-date">${formatDate(t.registered_at)}</td>
+                <td>${Number(t.started)}回</td>
+                <td>${Number(t.completed)}回</td>
+                <td class="td-date">${t.last_active ? formatDateTime(t.last_active) : '未使用'}</td>
+                <td>${t.returned_another_day ? 'はい' : '—'}</td>
+              </tr>`).join('')}</tbody>
+          </table>`;
+      } catch (e) { /* 運営以外・読み込みの失敗では出さない */ }
     }
 
     // ===== 見守り（要確認の会話。運営アカウントだけ） =====

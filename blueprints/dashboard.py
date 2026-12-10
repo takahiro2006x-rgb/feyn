@@ -17,6 +17,7 @@ from flask import Blueprint, Response, jsonify, request
 from werkzeug.security import generate_password_hash
 
 import core
+import emails
 import safety
 import schools
 import tutoring
@@ -257,6 +258,10 @@ def dashboard_api():
 
     scope = _read_scope(viewer)
     cond_u, params = core.school_condition('u.school_id', scope)
+    # 運営アカウントは ?school=testers で、テスター（〜@feyn.test）だけに絞り込める
+    if viewer['is_operator'] and request.args.get('school') == 'testers':
+        cond_u += ' AND LOWER(u.email) LIKE ?'
+        params = params + ['%@' + emails.TESTER_DOMAIN]
     with core.get_db() as conn:
         students_rows = conn.execute(
             'SELECT u.id, u.name, u.email, u.created_at, u.last_login, u.subscription_status, u.school_id '
@@ -437,6 +442,15 @@ def _operator_or_error():
     if not viewer['is_operator']:
         return (jsonify({'error': '権限がありません'}), 403), None
     return None, viewer
+
+
+@dashboard_bp.route('/api/operator/testers')
+def operator_testers():
+    """テスター（〜@feyn.test）ごとの使い方と、全体の数字。運営アカウントだけ。会話の本文は含めない"""
+    error, _ = _operator_or_error()
+    if error:
+        return error
+    return jsonify(core.compute_testers())
 
 
 @dashboard_bp.route('/api/operator/safety-flags')

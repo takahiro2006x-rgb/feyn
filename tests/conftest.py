@@ -102,6 +102,9 @@ def _signup_payload(**overrides):
         'security_question': '好きな食べ物は？',
         'security_answer':   'apple',
         'join_code':         TEST_JOIN_CODE,
+        # 生徒は生まれた年と月が必要（18歳以上にしておく。18歳未満のテストは保護者の同意を渡す）
+        'birth_year':        2000,
+        'birth_month':       1,
     }
     payload.update(overrides)
     return payload

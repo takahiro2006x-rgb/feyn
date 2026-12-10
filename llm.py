@@ -1,15 +1,20 @@
 # =====================================================
 # LLMプロバイダの抽象化層
 #
-# Gemini（google-genai）とGroq（OpenAI互換）を、同じ
-# .send_message(text) -> オブジェクト(.textを持つ) / .get_history() のインターフェースで
+# Gemini（google-genai）・Groq（OpenAI互換）・Anthropic（Claude）・OpenAI を、同じ
+# .send_message(text) -> オブジェクト(.text と .usage を持つ) / .get_history() のインターフェースで
 # 扱えるようにする。会話履歴はプレーンな {'role': 'user'|'model', 'message': str}
-# の辞書リストに統一し、フォールバックでプロバイダが切り替わっても
-# 会話の文脈を引き継げるようにする。
+# の辞書リストに統一し、フォールバックでモデルが切り替わっても会話の文脈を引き継げるようにする。
+#
+# どの提供元を使うかは ai_config.py（環境変数 AI_PROVIDER）で決める。
+# Anthropic・OpenAI の部分は llm_anthropic.py・llm_openai.py に分けてあり、使うときだけライブラリを読み込む。
+# .usage は (入力トークン数, 出力トークン数)。分からなければ (None, None)
 # =====================================================
 from types import SimpleNamespace
 
 from google.genai import types as genai_types
+
+import ai_config
 
 # Groqは無料枠がGeminiとは別カウントのため、Gemini全モデル枯渇時の
 # 最終フォールバックとして使う（GROQ_API_KEY未設定なら自動的に使われない）
@@ -38,7 +43,8 @@ def classify_error(exc):
     text = str(exc)
     if code == 429 or '429' in text or 'RESOURCE_EXHAUSTED' in text:
         return ERROR_QUOTA
-    if code == 503 or '503' in text or 'UNAVAILABLE' in text:
+    # Anthropic は過負荷を 529（overloaded_error）で返す
+    if code in (503, 529) or '503' in text or 'UNAVAILABLE' in text or 'overloaded_error' in text:
         return ERROR_OVERLOADED
     # 提供が終わったモデルは「見つからない（404 NOT_FOUND）」になる。
     # 予備の並びに古いモデルが残っていても、そこで止まらずに次の予備へ進めるようにする
@@ -61,6 +67,44 @@ _RETIRED_MODEL_WORDS = (
 )
 
 
+def gemini_usage(response):
+    """Gemini の返事の (入力トークン数, 出力トークン数)。思考のトークンも出力に数える"""
+    meta = getattr(response, 'usage_metadata', None)
+    if meta is None:
+        return None, None
+    output = (getattr(meta, 'candidates_token_count', None) or 0) + (getattr(meta, 'thoughts_token_count', None) or 0)
+    return getattr(meta, 'prompt_token_count', None), (output or None)
+
+
+def usage_of(response):
+    """どの提供元の返事でも (入力, 出力) を取り出す（.usage を持つ共通の返事・Gemini の返事）"""
+    usage = getattr(response, 'usage', None)
+    if isinstance(usage, tuple) and len(usage) == 2:
+        return usage
+    return gemini_usage(response)
+
+
+def to_json_schema(schema):
+    """Gemini の形のスキーマ（'OBJECT' など大文字の型）を、Anthropic・OpenAI の JSON Schema にする。
+    OpenAI の strict に合わせて、オブジェクトの項目はすべて required、追加の項目は認めない"""
+    out = {}
+    kind = (schema.get('type') or '').lower()
+    if kind:
+        out['type'] = kind
+    if 'description' in schema:
+        out['description'] = schema['description']
+    if 'enum' in schema:
+        out['enum'] = list(schema['enum'])
+    if kind == 'object':
+        props = schema.get('properties') or {}
+        out['properties'] = {k: to_json_schema(v) for k, v in props.items()}
+        out['required'] = list(props.keys())
+        out['additionalProperties'] = False
+    if kind == 'array' and 'items' in schema:
+        out['items'] = to_json_schema(schema['items'])
+    return out
+
+
 class GeminiChatSession:
     """google-genaiのネイティブなチャットオブジェクトを共通インターフェースに合わせる"""
 
@@ -74,8 +118,10 @@ class GeminiChatSession:
             parts = [genai_types.Part.from_bytes(data=data, mime_type=mime_type)]
             if text:
                 parts.append(genai_types.Part.from_text(text=text))
-            return self._chat.send_message(parts)
-        return self._chat.send_message(text)
+            response = self._chat.send_message(parts)
+        else:
+            response = self._chat.send_message(text)
+        return SimpleNamespace(text=response.text or '', usage=gemini_usage(response))
 
     def get_history(self):
         plain = []
@@ -108,7 +154,9 @@ class GroqChatSession:
 
         self._history.append({'role': 'user', 'message': text})
         self._history.append({'role': 'model', 'message': reply})
-        return SimpleNamespace(text=reply)
+        usage = getattr(resp, 'usage', None)
+        return SimpleNamespace(text=reply, usage=(getattr(usage, 'prompt_tokens', None),
+                                                  getattr(usage, 'completion_tokens', None)))
 
     def get_history(self):
         return list(self._history)
@@ -120,6 +168,13 @@ def create_chat(gemini_client, groq_client, model, instruction, history=None):
     """
     if model in GROQ_MODELS:
         return GroqChatSession(groq_client, model, instruction, history=history)
+    provider = ai_config.provider_of_model(model)
+    if provider == 'anthropic':
+        import llm_anthropic
+        return llm_anthropic.AnthropicChatSession(llm_anthropic.get_client(), model, instruction, history=history)
+    if provider == 'openai':
+        import llm_openai
+        return llm_openai.OpenAIChatSession(llm_openai.get_client(), model, instruction, history=history)
 
     config_kwargs = {'system_instruction': instruction}
     if model.startswith('gemini-2.5'):

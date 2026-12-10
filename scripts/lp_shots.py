@@ -188,7 +188,7 @@ def install_mocks():
     llm.create_chat = lambda gemini_client, groq_client, model, instruction, history=None: \
         ScriptedChat(instruction, history)
     gap_analyzer.analyze_session = lambda client, models, subject, *a, **k: ANALYSES.get(subject)
-    core.generate_once = lambda instruction, text, kind: (
+    core.generate_once = lambda instruction, text, kind, conv_id=None: (
         '力積、物体系' if kind == 'hint' else
         'ボールだけを見ると、壁から力積を受けるので運動量は変わります。ボールと壁をまとめて1つの物体系と見れば、外から力がはたらかないので保存されます。')
 
@@ -217,7 +217,8 @@ def _demo_school():
 
 def _signup(client, email, name, teacher=False, join=True):
     body = {'email': email, 'name': name, 'password': PASSWORD,
-            'security_question': core.SECURITY_QUESTIONS[0], 'security_answer': 'demo'}
+            'security_question': core.SECURITY_QUESTIONS[0], 'security_answer': 'demo',
+            'birth_year': 2000, 'birth_month': 1}   # デモの生徒は18歳以上にしておく
     if teacher:
         body['teacher_code'] = _demo_school()['teacher_code']
     elif join:

@@ -7,3 +7,5 @@ gunicorn
 psycopg2-binary
 groq
 stripe
+anthropic>=2.19,<3
+openai>=3.66,<4

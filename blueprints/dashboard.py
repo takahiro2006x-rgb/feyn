@@ -390,7 +390,7 @@ def dashboard_metrics():
 
 @dashboard_bp.route('/api/dashboard/usage')
 def dashboard_usage():
-    """Gemini無料枠の今日の使用状況（モデル別の成功/失敗回数）。生徒のデータは含まない"""
+    """AIの今日の使用状況（モデル別の成功/失敗回数）。生徒のデータは含まない"""
     error, _ = _viewer_or_error()
     if error:
         return error
@@ -415,6 +415,18 @@ def dashboard_usage():
         'by_model':    by_model,
         'models_order': core.ALL_MODELS,
     })
+
+
+@dashboard_bp.route('/api/operator/ai-costs')
+def operator_ai_costs():
+    """AIの提供元ごとの使用量と概算の費用（円）。運営アカウントだけが見られる"""
+    viewer = load_viewer()
+    if not viewer:
+        return jsonify({'error': 'ログインしてください'}), 401
+    if not viewer['is_operator']:
+        return jsonify({'error': '権限がありません'}), 403
+    days = request.args.get('days', 30, type=int) or 30
+    return jsonify(core.compute_ai_costs(days=days))
 
 
 @dashboard_bp.route('/api/operator/access-logs')

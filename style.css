@@ -500,7 +500,16 @@ a { color: inherit; }
 }
 
 /* ヒント・答えを見る: 押しやすいが主張しない */
-.help-row { display: flex; gap: 4px; margin-bottom: 8px; }
+.help-row { display: flex; gap: 4px; margin-bottom: 8px; align-items: center; }
+/* Feynが人ではなくAIであることを、いつも見える所に出す（未成年が使うための表示） */
+.ai-note { margin-left: auto; min-width: 0; font-size: 12px; color: var(--ink-soft); text-align: right; line-height: 1.4; }
+.ai-note-short { display: none; }
+.help-btn { flex-shrink: 0; white-space: nowrap; }
+.ai-badge {
+  display: inline-block; margin-left: 4px; padding: 0 6px; vertical-align: 2px;
+  border: 1px solid var(--rule); border-radius: var(--r-pill);
+  font-size: 12px; font-weight: 700; line-height: 1.5; color: var(--ink-soft); background: var(--paper);
+}
 .help-btn {
   display: inline-flex;
   align-items: center;
@@ -655,6 +664,16 @@ a { color: inherit; }
 .modal-title { font-size: 18px; font-weight: 900; }
 .modal-text { font-size: 14px; color: var(--ink-soft); }
 .modal-error { min-height: 20px; font-size: 14px; font-weight: 700; color: var(--red); }
+
+/* 生まれた年と月・保護者の同意 */
+.birth-card { width: min(400px, 100%); }
+.birth-row { display: flex; gap: 8px; }
+.birth-row .field { flex: 1; min-width: 0; }
+.consent-box { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.consent-box[hidden] { display: none; }
+.consent-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.consent-check input { width: 20px; height: 20px; flex-shrink: 0; }
+.consent-box a { color: var(--ink); }
 
 /* 使い方ガイド */
 .onboarding-card {
@@ -898,6 +917,8 @@ a { color: inherit; }
   .avatar-lg svg { width: 20px; height: 20px; }
   .char-name { font-size: 14px; }
   .char-role { display: none; }
+  .ai-note-long { display: none; }
+  .ai-note-short { display: inline; }
   .xp-area { min-width: 0; max-width: none; }
   .lives-display { flex-direction: row; align-items: center; }
   .lives-label, .lives-timer { display: none; }

@@ -9,6 +9,7 @@ def _signup(client, **overrides):
     payload = {
         'name': 'テスト太郎', 'email': OK_USER['email'], 'password': OK_USER['password'],
         'security_question': '好きな食べ物は？', 'security_answer': 'apple',
+        'birth_year': 2000, 'birth_month': 1,   # 生徒は生まれた年と月が必要（18歳以上）
     }
     payload.update(overrides)
     return client.post('/api/signup', json=payload)

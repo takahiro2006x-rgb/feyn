@@ -74,6 +74,14 @@
       font-size: 16px;      /* 16px未満だとiOSがフォーカス時に拡大する */
     }
     .field input::placeholder { color: var(--ink-soft); opacity: 0.7; }
+    .birth-row { display: flex; gap: 8px; }
+    .birth-row select { flex: 1; min-width: 0; }
+    .consent-box { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+    .consent-box[hidden] { display: none; }
+    .consent-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; font-weight: 700; color: var(--ink); cursor: pointer; }
+    .consent-check input { width: 20px; height: 20px; flex-shrink: 0; }
+    .consent-note { font-size: 14px; color: var(--ink-soft); line-height: 1.7; }
+    .consent-note a { color: var(--ink); }
     .field input:focus, .field select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--grid-line); }
 
     .pass-wrap { position: relative; }
@@ -156,6 +164,19 @@
         <input type="password" id="passwordInput" placeholder="8文字以上" autocomplete="current-password">
         <button type="button" class="eye-btn" id="eyeBtn" aria-label="パスワードを表示する"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
+    </div>
+
+    <!-- 生まれた年と月（新規登録の生徒のみ。先生コードを入れたら隠す）。18歳未満なら保護者の同意 -->
+    <div class="field" id="birthField" style="display:none">
+      <label for="birthYearInput">生まれた年と月（年齢の確認に使います。日は聞きません）</label>
+      <div class="birth-row">
+        <select id="birthYearInput" aria-label="生まれた年"></select>
+        <select id="birthMonthInput" aria-label="生まれた月"></select>
+      </div>
+    </div>
+    <div class="consent-box" id="consentBox" hidden>
+      <label class="consent-check"><input type="checkbox" id="consentInput"> 保護者の方の同意を得ています</label>
+      <p class="consent-note">18歳未満の方は、保護者の方と一緒に<a href="/terms" target="_blank" rel="noopener">利用規約</a>と<a href="/privacy" target="_blank" rel="noopener">プライバシーポリシー</a>を読んで、同意をもらってから登録してください。</p>
     </div>
 
     <!-- 参加コード（新規登録のみ。塾・学校から受け取った生徒だけ） -->
@@ -260,6 +281,11 @@
       passwordField:        document.getElementById('passwordField'),
       passwordInput:        document.getElementById('passwordInput'),
       eyeBtn:               document.getElementById('eyeBtn'),
+      birthField:           document.getElementById('birthField'),
+      birthYearInput:       document.getElementById('birthYearInput'),
+      birthMonthInput:      document.getElementById('birthMonthInput'),
+      consentBox:           document.getElementById('consentBox'),
+      consentInput:         document.getElementById('consentInput'),
       joinCodeField:        document.getElementById('joinCodeField'),
       joinCodeInput:        document.getElementById('joinCodeInput'),
       teacherCodeField:     document.getElementById('teacherCodeField'),
@@ -305,6 +331,7 @@
       // signup-only
       els.nameField.style.display            = isSignup ? 'flex' : 'none';
       els.joinCodeField.style.display        = isSignup ? 'flex' : 'none';
+      updateBirthFields();
       els.teacherCodeField.style.display     = isSignup ? 'flex' : 'none';
       els.securityQuestionField.style.display = isSignup ? 'flex' : 'none';
       els.securityAnswerField.style.display  = isSignup ? 'flex' : 'none';
@@ -335,6 +362,33 @@
         els.toggleLink.textContent = 'ログインはこちら';
       }
     }
+
+    // ===== 生まれた年と月・保護者の同意（サーバーの minors.py と同じ数え方） =====
+    // 誕生月が終わるまでは、まだその歳になっていないとみなす（安全側）
+    function ageFromBirth(year, month, today = new Date()) {
+      let age = today.getFullYear() - year;
+      if (today.getMonth() + 1 <= month) age -= 1;
+      return age;
+    }
+    (function fillBirthSelects() {
+      const now = new Date().getFullYear();
+      els.birthYearInput.innerHTML = '<option value="">年</option>' +
+        Array.from({ length: 95 }, (_, i) => now - 6 - i).map(y => `<option value="${y}">${y}年</option>`).join('');
+      els.birthMonthInput.innerHTML = '<option value="">月</option>' +
+        Array.from({ length: 12 }, (_, i) => i + 1).map(m => `<option value="${m}">${m}月</option>`).join('');
+    })();
+    function isTeacherSignup() { return els.teacherCodeInput.value.trim() !== ''; }
+    function isMinorSelected() {
+      const y = Number(els.birthYearInput.value), m = Number(els.birthMonthInput.value);
+      return Boolean(y && m && ageFromBirth(y, m) < 18);
+    }
+    function updateBirthFields() {
+      const show = mode === 'signup' && !isTeacherSignup();   // 先生アカウントには聞かない
+      els.birthField.style.display = show ? 'flex' : 'none';
+      els.consentBox.hidden = !(show && isMinorSelected());
+    }
+    [els.birthYearInput, els.birthMonthInput].forEach(el => el.addEventListener('change', updateBirthFields));
+    els.teacherCodeInput.addEventListener('input', updateBirthFields);
 
     // ===== パスワード表示/非表示 =====
     els.eyeBtn.addEventListener('click', () => {
@@ -392,8 +446,15 @@
       if (!security_question)                   { els.errorMsg.textContent = '秘密の質問を選んでください'; return; }
       if (!security_answer)                     { els.errorMsg.textContent = '秘密の質問の答えを入力してください'; return; }
       if (join_code && teacher_code)            { els.errorMsg.textContent = '参加コードと先生コードは、どちらか一方だけ入力してください'; return; }
+      const birth_year  = els.birthYearInput.value;
+      const birth_month = els.birthMonthInput.value;
+      const guardian_consent = els.consentInput.checked;
+      if (!teacher_code) {
+        if (!birth_year || !birth_month)        { els.errorMsg.textContent = '生まれた年と月を選んでください'; return; }
+        if (isMinorSelected() && !guardian_consent) { els.errorMsg.textContent = '18歳未満の方は、保護者の方の同意が必要です。チェックを入れてください'; return; }
+      }
 
-      const res  = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, name, password, teacher_code, join_code, security_question, security_answer }) });
+      const res  = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, name, password, teacher_code, join_code, security_question, security_answer, birth_year, birth_month, guardian_consent }) });
       const data = await res.json();
       if (!res.ok) { els.errorMsg.textContent = data.error || 'エラーが発生しました'; return; }
       window.location.href = '/';

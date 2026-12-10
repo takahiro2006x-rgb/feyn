@@ -1,0 +1,113 @@
+# -*- coding: utf-8 -*-
+"""どのAIの提供元・モデルを使うかの設定（APIのライブラリは読み込まない）。
+
+- 環境変数 AI_PROVIDER で提供元を選ぶ: gemini（初期値）/ anthropic / openai
+- 提供元ごとのモデルの一覧（1番目から順に使い、使えなければ次へ）は DEFAULT_MODELS。
+  環境変数 AI_MODELS_GEMINI / AI_MODELS_ANTHROPIC / AI_MODELS_OPENAI（カンマ区切り）で並びごと差し替えられる
+- Groq（予備）は AI_PROVIDER=gemini のときだけ使う（core.py）。未成年向けの条件がはっきりしないため
+- 料金（概算の費用の計算用）は PRICES_USD_PER_MTOK。為替は AI_YEN_PER_USD（初期値 150）
+
+モデル名と料金は、各社の公式ドキュメントで 2026-12-10 に確認した:
+  - Anthropic: claude-haiku-5-5（$0.10 / $0.50。入力10万トークン以下）、claude-sonnet-5-5（$2 / $10）
+    https://platform.claude.com/docs/en/about-claude/pricing
+  - OpenAI: gpt-6-luna（$0.10 / $0.50）、gpt-6.1-terra（$1 / $5）
+    https://developers.openai.com/api/docs/models ・ https://developers.openai.com/api/docs/pricing
+  - Gemini: gemini-2.5-flash（$0.30 / $2.50。2026-12-01 からは gemini-3.5-flash-lite に自動で転送）、
+    gemini-2.5-flash-lite（$0.10 / $0.40） https://aistudio.google.com/docs/pricing
+"""
+import os
+
+PROVIDERS = ('gemini', 'anthropic', 'openai')
+DEFAULT_PROVIDER = 'gemini'
+
+# 1番目が「安くて速い」モデル。2番目以降は、1番目が使えないとき（枠切れ・過負荷・提供終了）の予備
+DEFAULT_MODELS = {
+    'gemini':    ['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    'anthropic': ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+    'openai':    ['gpt-6-luna', 'gpt-6.1-terra'],
+}
+
+API_KEY_ENV = {
+    'gemini':    'GEMINI_API_KEY',
+    'anthropic': 'ANTHROPIC_API_KEY',
+    'openai':    'OPENAI_API_KEY',
+}
+
+PROVIDER_LABELS = {
+    'gemini':    'Google Gemini',
+    'anthropic': 'Anthropic Claude',
+    'openai':    'OpenAI',
+    'groq':      'Groq（予備）',
+}
+
+# 100万トークンあたりの料金（米ドル）: (入力, 出力)。分からないものは入れない（費用は「不明」と表示する）
+PRICES_USD_PER_MTOK = {
+    'gemini-2.5-flash':      (0.30, 2.50),
+    'gemini-2.5-flash-lite': (0.10, 0.40),
+    'gemini-3.5-flash-lite': (0.30, 2.50),
+    'claude-haiku-5-5':      (0.10, 0.50),
+    'claude-sonnet-5-5':     (2.00, 10.00),
+    'gpt-6-luna':            (0.10, 0.50),
+    'gpt-6.1-terra':         (1.00, 5.00),
+}
+
+
+class ConfigError(RuntimeError):
+    """AI_PROVIDER などの設定が正しくない（起動時に気づけるよう、黙って別の提供元に切り替えない）"""
+
+
+def provider(environ=None):
+    """使う提供元。未設定なら gemini。知らない値なら ConfigError"""
+    environ = os.environ if environ is None else environ
+    value = (environ.get('AI_PROVIDER') or DEFAULT_PROVIDER).strip().lower()
+    if value not in PROVIDERS:
+        raise ConfigError(
+            f'AI_PROVIDER の値が正しくありません: {value!r}（gemini / anthropic / openai のどれか）')
+    return value
+
+
+def models_for(name, environ=None):
+    """提供元のモデルの一覧（使う順）。AI_MODELS_<提供元> があれば、それで並びごと差し替える"""
+    environ = os.environ if environ is None else environ
+    override = (environ.get(f'AI_MODELS_{name.upper()}') or '').strip()
+    if override:
+        models = [m.strip() for m in override.split(',') if m.strip()]
+        if models:
+            return models
+    return list(DEFAULT_MODELS[name])
+
+
+def provider_of_model(model):
+    """モデル名から提供元を決める（llm.create_chat の振り分けと、費用の集計に使う）"""
+    name = (model or '').lower()
+    if name.startswith('claude'):
+        return 'anthropic'
+    if name.startswith(('gpt-', 'o1', 'o3', 'o4', 'chatgpt')):
+        return 'openai'
+    if name.startswith('gemini'):
+        return 'gemini'
+    if name.startswith(('llama', 'mixtral', 'gemma', 'qwen', 'deepseek')):
+        return 'groq'
+    return 'unknown'
+
+
+def has_api_key(name, environ=None):
+    environ = os.environ if environ is None else environ
+    return bool((environ.get(API_KEY_ENV[name]) or '').strip())
+
+
+def yen_per_usd(environ=None):
+    environ = os.environ if environ is None else environ
+    try:
+        return float(environ.get('AI_YEN_PER_USD') or 150)
+    except ValueError:
+        return 150.0
+
+
+def estimate_cost_yen(model, input_tokens, output_tokens, environ=None):
+    """トークン数から概算の費用（円）。料金の分からないモデルは None"""
+    price = PRICES_USD_PER_MTOK.get(model)
+    if price is None:
+        return None
+    usd = ((input_tokens or 0) * price[0] + (output_tokens or 0) * price[1]) / 1_000_000
+    return usd * yen_per_usd(environ)

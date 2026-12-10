@@ -171,8 +171,11 @@ def test_contact_button_uses_the_configured_address(client, monkeypatch):
     assert 'id="contactBtn" data-track-contact' in page     # 計測もそのまま
     assert '準備中' not in page
     assert 'CONTACT:START' not in page
-    # 差し替えるのは相談の欄だけ（ほかはファイルのまま）
-    rest = LANDING[:LANDING.index('<!-- CONTACT:START')]
+    # 差し替えるのは相談の欄だけ（ほかはファイルのまま。有料プランの案内の出し分けは、今の設定のとおりに済ませてから比べる）
+    import core
+    import landing_render
+    shown = landing_render.apply_billing(LANDING, core.BILLING_ENABLED)
+    rest = shown[:shown.index('<!-- CONTACT:START')]
     assert page.startswith(rest)
 
 

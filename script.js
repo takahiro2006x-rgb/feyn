@@ -1379,7 +1379,8 @@ function renderOnboardingStep() {
   const step = ONBOARDING_STEPS[onboardingIndex];
   document.getElementById('onboardingEmoji').textContent = step.emoji;
   document.getElementById('onboardingTitle').textContent = step.title;
-  document.getElementById('onboardingText').textContent  = step.text;
+  // 有料プランを出していない間は、有料プランの説明を省く
+  document.getElementById('onboardingText').textContent  = billingEnabled ? step.text : step.text.replace('有料プランなら無制限です。', '');
   document.getElementById('onboardingDots').innerHTML = ONBOARDING_STEPS
     .map((_, i) => `<span class="onboarding-dot${i === onboardingIndex ? ' active' : ''}"></span>`).join('');
   const isLast = onboardingIndex === ONBOARDING_STEPS.length - 1;
@@ -1513,12 +1514,15 @@ document.getElementById('birthSave').addEventListener('click', async () => {
 });
 
 
+let billingEnabled = false;   // 有料プランの案内を出すか（/api/me の billing_enabled）
+
 async function init() {
   try {
     const res = await fetch('/api/me');
     if (!res.ok) { window.location.href = '/login'; return; }
     const user = await res.json();
     teacherInput.value = user.name;
+    billingEnabled = Boolean(user.billing_enabled);
     document.getElementById('userDisplay').textContent = `ログイン中: ${user.name}`;
     updateStatus(user.total_clears || 0);
     subjectStats = user.subject_clears || {};

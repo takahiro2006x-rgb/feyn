@@ -556,7 +556,9 @@
       </a>
       <nav class="nav" aria-label="メインメニュー">
         <a href="#how" class="nav-link">しくみ</a>
+        <!-- BILLING:START -->
         <a href="#price" class="nav-link">料金</a>
+        <!-- BILLING:END -->
         <a href="#teachers" class="nav-link">先生の方へ</a>
         <a href="#faq" class="nav-link">よくある質問</a>
         <a href="/login" class="nav-link" data-auth-cta data-loggedin-hide>ログイン</a>
@@ -824,6 +826,8 @@
       </div>
     </section>
 
+    <!-- BILLING:START  有料プランを出さない間（BILLING_ENABLED=false）は、ここから BILLING:ELSE までを
+         ELSE〜END（料金のない、セクションの始まりだけ）に差し替える。保護者の方への欄は残す（landing_render.py） -->
     <!-- ===== 料金 ===== -->
     <section id="price" class="price">
       <div class="wrap">
@@ -863,13 +867,21 @@
           <span class="micro">＼ まずは無料プランから ／</span>
           <a href="/login?signup=1" class="btn btn-lg" data-auth-cta data-track-cta="price" data-loggedin-text="アプリへ戻る">無料で始める</a>
         </div>
+<!-- BILLING:ELSE -->
+    <section class="price">
+      <div class="wrap">
+<!-- BILLING:END -->
 
         <aside class="parents" aria-labelledby="parentsTitle">
           <h3 id="parentsTitle">保護者の方へ</h3>
           <dl>
             <div><dt>身につくこと</dt><dd>習ったことを自分の言葉で説明する練習と、「どこがわかっていないか」に自分で気づく習慣。答えをすぐに教えるアプリではありません。</dd></div>
             <div><dt>始めるとき</dt><dd>メールアドレスだけで登録でき、無料プランはカードの登録がいりません。</dd></div>
+            <!-- BILLING:START -->
             <div><dt>やめるとき</dt><dd>受験生プランは、マイページからいつでも解約できます。アカウントも本人が削除できます。</dd></div>
+            <!-- BILLING:ELSE -->
+            <div><dt>やめるとき</dt><dd>アカウントは、本人がマイページからいつでも削除できます。</dd></div>
+            <!-- BILLING:END -->
             <div><dt>学習データ</dt><dd>会話の内容は、質問や分析を作るために外部のAIサービス（Google Gemini、Groq）に送られます。参加コードで塾・学校に入った場合は、その塾・学校の先生も学習の記録を見られます（ほかの塾・学校の先生からは見えません）。くわしくは<a href="/privacy">プライバシーポリシー</a>をご覧ください。</dd></div>
           </dl>
         </aside>
@@ -922,7 +934,11 @@
         <details><summary>どの科目・試験に使える？</summary><div class="a"><p>物理・数学・英語・化学・生物・国語・歴史の7科目です。大学受験・高校受験・中学受験・定期テスト・大学の試験に合わせて、問いのレベルが変わります。</p></div></details>
         <details><summary>スマホでも使える？</summary><div class="a"><p>スマホ・タブレット・PCで使えます。ホーム画面に追加すれば、アプリのように開けます。問題集を写真で送ったり、声で説明したりもできます。</p></div></details>
         <details><summary>ファインマン学習法って？</summary><div class="a"><p>「人に説明できれば、本当に理解している」という考え方の勉強法です。説明しようとして詰まる所が、まだわかっていない所です。</p></div></details>
+        <!-- BILLING:START -->
         <details><summary>お金はかかる？</summary><div class="a"><p>無料プランのまま使い続けられます。新しい会話をもっと始めたい人は、月980円（税込）の受験生プランにでき、いつでも解約できます。</p></div></details>
+        <!-- BILLING:ELSE -->
+        <details><summary>お金はかかる？</summary><div class="a"><p>かかりません。今は無料で使えます。新しい会話はライフ制で、3つまで始められ、2時間で1つ回復します。</p></div></details>
+        <!-- BILLING:END -->
         <details><summary>塾・学校の先生も使える？</summary><div class="a"><p>使えます。先生用のアカウントで、生徒の学習状況や苦手ノートを確認できます。くわしくは<a href="#teachers">「塾・学校の先生へ」</a>をご覧ください。</p></div></details>
       </div>
     </section>

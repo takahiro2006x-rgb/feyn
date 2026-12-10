@@ -105,3 +105,48 @@ def test_public_config_and_screens(client, monkeypatch):
     assert 'id="minorsClosedNote"' in login and minors.MINORS_CLOSED_MESSAGE in login
     js = open(os.path.join(ROOT, 'script.js'), encoding='utf-8').read()
     assert 'data.minors_closed' in js
+
+
+# ---------- 有料プラン（BILLING_ENABLED） ----------
+
+def test_landing_hides_pricing_when_billing_is_off(client, monkeypatch):
+    monkeypatch.setattr(core, 'BILLING_ENABLED', False)
+    page = client.get('/landing').get_data(as_text=True)
+    assert 'id="price"' not in page and '¥980' not in page and '受験生プラン' not in page
+    assert 'href="#price"' not in page                       # ナビの「料金」も消える
+    assert '保護者の方へ' in page                             # 保護者向けの欄は残す
+    assert 'BILLING:' not in page
+    assert page.count('<section') == page.count('</section>')
+
+
+def test_landing_shows_pricing_when_billing_is_on(client, monkeypatch):
+    monkeypatch.setattr(core, 'BILLING_ENABLED', True)
+    page = client.get('/landing').get_data(as_text=True)
+    assert 'id="price"' in page and '¥980' in page and 'href="#price"' in page
+    assert 'BILLING:' not in page
+    assert page.count('<section') == page.count('</section>')
+
+
+def test_checkout_is_closed_but_life_limit_stays_when_billing_is_off(student_client, monkeypatch):
+    monkeypatch.setattr(core, 'BILLING_ENABLED', False)
+    assert student_client.post('/api/billing/create-checkout-session').status_code == 403
+    assert student_client.get('/api/me').get_json()['billing_enabled'] is False
+    for subject in ['物理', '数学', '英語']:
+        assert student_client.post('/api/start', json={'subject': subject, 'difficulty': '大学受験'}).status_code == 200
+    blocked = student_client.post('/api/start', json={'subject': '化学', 'difficulty': '大学受験'})
+    data = blocked.get_json()
+    assert blocked.status_code == 403 and 'ライフ' in data['error']   # ライフ制はそのまま
+    assert data['upgrade_required'] is False and '有料プラン' not in data['error']
+
+
+def test_webhook_still_works_when_billing_is_off(client, monkeypatch):
+    monkeypatch.setattr(core, 'BILLING_ENABLED', False)
+    resp = client.post('/api/billing/webhook', data='{}', headers={'Content-Type': 'application/json'})
+    assert resp.status_code != 404                            # 裏の処理は残っている
+
+
+def test_app_screens_hide_upsell_when_billing_is_off():
+    mypage = open(os.path.join(ROOT, 'mypage.html'), encoding='utf-8').read()
+    assert '} else if (!billingEnabled) {' in mypage and 'Boolean(data.billing_enabled)' in mypage
+    js = open(os.path.join(ROOT, 'script.js'), encoding='utf-8').read()
+    assert "step.text.replace('有料プランなら無制限です。', '')" in js

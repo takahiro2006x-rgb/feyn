@@ -111,7 +111,7 @@ def start():
     limit_error = core.check_and_consume_life(session['user_id'])
     if limit_error:
         core.log_event('life_blocked', session['user_id'], subject=subject)
-        return jsonify({'error': limit_error, 'upgrade_required': True}), 403
+        return jsonify({'error': limit_error, 'upgrade_required': core.BILLING_ENABLED}), 403
 
     # 写真モードは画像を読める必要があるため、画像非対応のGroqにはフォールバックしない
     models_to_try = core.vision_models() if photo_bytes else core.ALL_MODELS

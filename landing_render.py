@@ -38,10 +38,26 @@ def contact_email():
     return value
 
 
-def render_landing():
-    """LPのHTML。相談の欄（CONTACT:START〜END）だけ、設定に合わせて差し替える"""
+BILLING_BLOCK = re.compile(
+    r'<!-- BILLING:START.*?-->(?P<on>.*?)(?:<!-- BILLING:ELSE -->(?P<off>.*?))?<!-- BILLING:END -->', re.S)
+
+
+def apply_billing(page, enabled):
+    """有料プランの案内（BILLING:START〜END）を設定に合わせて出し分ける。
+    出すとき（BILLING_ENABLED=true）は START〜ELSE の中身、出さないときは ELSE〜END の中身（無ければ何も）にする"""
+    if enabled:
+        return BILLING_BLOCK.sub(lambda m: m.group('on'), page)
+    return BILLING_BLOCK.sub(lambda m: m.group('off') or '', page)
+
+
+def render_landing(billing_enabled=None):
+    """LPのHTML。相談の欄（CONTACT:START〜END）と、有料プランの案内（BILLING:START〜END）を設定に合わせて差し替える。
+    billing_enabled を省くと、環境変数 BILLING_ENABLED を読む"""
+    if billing_enabled is None:
+        import ai_config
+        billing_enabled = ai_config.billing_enabled()
     with open(LANDING_PATH, encoding='utf-8') as f:
-        page = f.read()
+        page = apply_billing(f.read(), billing_enabled)
     email = contact_email()
     start, end = page.find(CONTACT_START), page.find(CONTACT_END)
     if email and start != -1 and end != -1:

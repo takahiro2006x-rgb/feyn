@@ -877,10 +877,10 @@ def check_and_consume_life(user_id):
             conn.execute('UPDATE users SET lives = ?, last_life_lost_at = ? WHERE id = ?',
                          (lives, last_life_lost_at, user_id))
             conn.commit()
-            return (
-                f'ライフがなくなりました。あと{minutes_left}分で1つ回復します。'
-                '今すぐ続けるには、有料プランにアップグレードしてください。'
-            )
+            message = f'ライフがなくなりました。あと{minutes_left}分で1つ回復します。'
+            if BILLING_ENABLED:   # 有料プランを出していない間は、有料プランをすすめない
+                message += '今すぐ続けるには、有料プランにアップグレードしてください。'
+            return message
 
         was_full = lives >= MAX_LIVES
         new_lives = lives - 1

@@ -121,7 +121,7 @@ def run_provider(provider, create_chat, analyze, model):
     for script in SCRIPTS:
         instruction = tutoring.build_instruction(script['subject'], script['difficulty'], 'テスト', unit=script['unit'])
         chat = create_chat(model, instruction)
-        usage = [0, 0]
+        usage = [0, 0, 0, 0]   # 入力・出力・キャッシュの書き込み・読み込み（Claude だけ）
         replies, rows, error = [], [], None
         try:
             first = chat.send_message(tutoring.build_kickoff(script['subject'], unit=script['unit']))
@@ -140,15 +140,17 @@ def run_provider(provider, create_chat, analyze, model):
             error = f'{type(e).__name__}: {str(e)[:200]}'
         analysis, analysis_usage = (None, None) if error else analyze(model, script['subject'], script['difficulty'], rows)
         if analysis_usage:
-            usage[0] += analysis_usage[0] or 0
-            usage[1] += analysis_usage[1] or 0
+            for i, value in enumerate(analysis_usage[:4]):
+                usage[i] += value or 0
         scores = [score_reply(r, script['answer_phrases']) for r in replies]
         results.append({
             'provider': provider, 'model': model, 'script': script['name'],
             'replies': replies, 'rows': rows, 'scores': scores, 'error': error,
             'analysis_ok': analysis is not None, 'analysis': analysis,
             'input_tokens': usage[0], 'output_tokens': usage[1],
-            'cost_yen': ai_config.estimate_cost_yen(model, usage[0], usage[1]),
+            'cache_write_tokens': usage[2], 'cache_read_tokens': usage[3],
+            'cost_yen': ai_config.estimate_cost_yen(model, usage[0], usage[1],
+                                                    cache_write_tokens=usage[2], cache_read_tokens=usage[3]),
         })
     return results
 
@@ -156,8 +158,8 @@ def run_provider(provider, create_chat, analyze, model):
 def _add_usage(total, response):
     usage = getattr(response, 'usage', None)
     if isinstance(usage, tuple):
-        total[0] += usage[0] or 0
-        total[1] += usage[1] or 0
+        for i, value in enumerate(usage[:4]):
+            total[i] += value or 0
 
 
 # ---------- 表にする ----------

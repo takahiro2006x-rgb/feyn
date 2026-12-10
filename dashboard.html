@@ -523,6 +523,9 @@
     }
     .safety-alert[hidden] { display: none; }
     .safety-alert strong { font-size: 20px; font-weight: 900; }
+    .credit-alert { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .credit-alert > span:first-child { word-break: auto-phrase; }
+    .credit-alert-detail { font-size: 14px; font-weight: 500; color: var(--ink-soft); line-height: 1.75; }
     .safety-row { padding: 12px 16px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
     .safety-row:last-child { border-bottom: none; }
     .safety-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 14px; }
@@ -568,6 +571,8 @@
       .access-row { grid-template-columns: minmax(0, 1fr); padding: 12px; }
     }
   </style>
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
 </head>
 <body>
 
@@ -584,6 +589,12 @@
   </header>
 
   <div class="container">
+
+    <!-- 運営アカウントだけ: 直近24時間に、AIのクレジット切れ（残高不足）のエラーが出ていたら知らせる -->
+    <div class="safety-alert credit-alert" id="creditAlert" hidden role="alert">
+      <span><span id="creditAlertProvider">AI</span> のクレジットが切れているようです</span>
+      <span class="credit-alert-detail" id="creditAlertDetail"></span>
+    </div>
 
     <!-- 運営アカウントだけ: 確認していない「要確認の会話」があるときに、いちばん上に件数を出す -->
     <div class="safety-alert" id="safetyAlert" hidden role="status">
@@ -1155,7 +1166,7 @@
       renderTable(allStudents);
       loadMetrics();
       loadStumbleMap();
-      if (viewer.kind === 'operator') { loadTesters(); loadSafetyFlags(); loadAccessLogs(0); loadAiCosts(); }
+      if (viewer.kind === 'operator') { loadAiAlerts(); loadTesters(); loadSafetyFlags(); loadAccessLogs(0); loadAiCosts(); }
     }
 
     // ===== 見ている範囲 =====
@@ -1263,6 +1274,22 @@
       } catch (e) { /* 運営以外・読み込みの失敗では出さない */ }
     }
 
+    // ===== AIのクレジット切れ（運営アカウントだけ） =====
+    async function loadAiAlerts() {
+      try {
+        const res = await fetch('/api/operator/ai-alerts');
+        if (!res.ok) return;
+        const credit = (await res.json()).credit || {};
+        const box = document.getElementById('creditAlert');
+        box.hidden = !credit.count;
+        if (!credit.count) return;
+        document.getElementById('creditAlertProvider').textContent = (credit.providers || []).join('・') || 'AI';
+        document.getElementById('creditAlertDetail').textContent =
+          `直近${Number(credit.hours)}時間に ${Number(credit.count)} 回、残高不足でAIを呼べませんでした（最後: ${formatDateTime(credit.last_at)}）。` +
+          '生徒には「混み合っています」と表示されています。コンソールで残高を確かめ、クレジットを買い足してください。';
+      } catch (e) { /* 読み込みの失敗では出さない */ }
+    }
+
     // ===== 見守り（要確認の会話。運営アカウントだけ） =====
     function updateSafetyAlert(count) {
       document.getElementById('safetyAlert').hidden = !count;
@@ -1363,7 +1390,7 @@
           <tr>
             <td><strong>${escHtml(p.label)}</strong><div class="td-name-email">${p.models.map(m => escHtml(m.model)).join('・')}</div></td>
             <td>${Number(p.conversations)}</td>
-            <td>${Number(p.input_tokens).toLocaleString('ja-JP')}</td>
+            <td>${Number(p.input_tokens).toLocaleString('ja-JP')}${p.cache_read_tokens ? `<div class="td-name-email">うちキャッシュから ${Number(p.cache_read_tokens).toLocaleString('ja-JP')}</div>` : ''}</td>
             <td>${Number(p.output_tokens).toLocaleString('ja-JP')}</td>
             <td>${p.cost_complete ? yen(p.cost_yen) : (p.cost_yen > 0 ? yen(p.cost_yen) + '＋不明分' : '不明（料金の登録なし）')}</td>
             <td>${yen(p.cost_per_conversation_yen)}</td>

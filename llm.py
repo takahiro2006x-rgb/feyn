@@ -28,6 +28,7 @@ GROQ_MODELS = [
 ERROR_QUOTA      = 'quota'       # 無料枠の上限（429）。枠はモデルごとに別なので、次のモデルで試せる
 ERROR_OVERLOADED = 'overloaded'  # 一時的な過負荷（503）。少し待つか、次のモデルで試せる
 ERROR_NOT_FOUND  = 'not_found'   # モデルが見つからない（404）。提供終了など。次のモデルで試せる
+ERROR_CREDIT     = 'credit'      # 提供元のクレジット（前払いの残高）切れ。同じ提供元のどのモデルも失敗するので打ち切る
 ERROR_OTHER      = 'other'       # それ以外（入力の誤りなど）。次のモデルでも同じ結果になりやすいので打ち切る
 
 # 次のモデルで試す価値があるエラー
@@ -41,6 +42,11 @@ def classify_error(exc):
     if not isinstance(code, int):
         code = getattr(exc, 'status_code', None)
     text = str(exc)
+    # Anthropic はクレジット（前払いの残高）が切れると 400 で
+    # 「Your credit balance is too low to access the Anthropic API」を返す。ほかの 400 と分けて、運営が気づけるようにする
+    lowered_text = text.lower()
+    if 'credit balance' in lowered_text and ('too low' in lowered_text or 'insufficient' in lowered_text):
+        return ERROR_CREDIT
     if code == 429 or '429' in text or 'RESOURCE_EXHAUSTED' in text:
         return ERROR_QUOTA
     # Anthropic は過負荷を 529（overloaded_error）で返す
@@ -79,7 +85,8 @@ def gemini_usage(response):
 def usage_of(response):
     """どの提供元の返事でも (入力, 出力) を取り出す（.usage を持つ共通の返事・Gemini の返事）"""
     usage = getattr(response, 'usage', None)
-    if isinstance(usage, tuple) and len(usage) == 2:
+    # Claude は (入力, 出力, キャッシュの書き込み, キャッシュの読み込み) の4つ
+    if isinstance(usage, tuple) and len(usage) in (2, 4):
         return usage
     return gemini_usage(response)
 

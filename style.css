@@ -939,3 +939,18 @@ a { color: inherit; }
   .send-label { display: none; }   /* 狭い画面ではアイコンだけ（aria-label="送信" あり） */
   .math-modal { padding: 16px; }
 }
+
+/* ===== 返事が遅いときの案内（サーバーの起動待ち） ===== */
+.slow-notice {
+  position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 60;
+  width: min(360px, calc(100% - 32px));
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 16px;
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--rule); border-left: 3px solid var(--meter); border-radius: var(--r-sm);
+  box-shadow: var(--shadow-lift);
+  font-size: 14px; line-height: 1.75;
+}
+.slow-notice[hidden] { display: none; }
+.slow-notice strong { font-weight: 700; }
+.slow-notice span { color: var(--ink-soft); }

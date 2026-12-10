@@ -67,15 +67,43 @@ def provider(environ=None):
     return value
 
 
-def models_for(name, environ=None):
-    """提供元のモデルの一覧（使う順）。AI_MODELS_<提供元> があれば、それで並びごと差し替える"""
-    environ = os.environ if environ is None else environ
+def _override_models(name, environ):
+    """AI_MODELS_<提供元> に書かれたモデル名（書かれていなければ空のリスト）"""
     override = (environ.get(f'AI_MODELS_{name.upper()}') or '').strip()
-    if override:
-        models = [m.strip() for m in override.split(',') if m.strip()]
-        if models:
-            return models
-    return list(DEFAULT_MODELS[name])
+    return [m.strip() for m in override.split(',') if m.strip()]
+
+
+def models_for(name, environ=None):
+    """提供元のモデルの一覧（使う順）。AI_MODELS_<提供元> があれば、それで並びごと差し替える。
+    ただし、ほかの提供元のモデル名（例: AI_MODELS_ANTHROPIC に gemini-…）は使わない。
+    会話が思っていない提供元に送られないようにするため（rejected_models・log_rejected_models で知らせる）。
+    使えるモデルが1つも残らなければ、既定の並びを使う"""
+    environ = os.environ if environ is None else environ
+    kept = [m for m in _override_models(name, environ) if provider_of_model(m) == name]
+    return kept or list(DEFAULT_MODELS[name])
+
+
+def rejected_models(name, environ=None):
+    """AI_MODELS_<提供元> に書かれているが、その提供元のモデルではないので使わないモデル名"""
+    environ = os.environ if environ is None else environ
+    return [m for m in _override_models(name, environ) if provider_of_model(m) != name]
+
+
+def rejected_models_message(name, environ=None):
+    rejected = rejected_models(name, environ)
+    if not rejected:
+        return None
+    return (f'AI_MODELS_{name.upper()} に、{PROVIDER_LABELS.get(name, name)} ではないモデル名があるので使いません: '
+            f'{", ".join(rejected)}（会話がほかの提供元に送られないようにするため）。'
+            f'使うモデル: {", ".join(models_for(name, environ))}')
+
+
+def log_rejected_models(name, environ=None):
+    """起動時に1回呼ぶ。使わないモデル名があればログで知らせる"""
+    message = rejected_models_message(name, environ)
+    if message:
+        logging.getLogger('feyn').warning(message)
+    return message
 
 
 def provider_of_model(model):
@@ -105,12 +133,26 @@ def yen_per_usd(environ=None):
         return 150.0
 
 
-def estimate_cost_yen(model, input_tokens, output_tokens, environ=None):
-    """トークン数から概算の費用（円）。料金の分からないモデルは None"""
+# プロンプトキャッシュの料金（入力の料金に掛ける倍率。書き込みは5分のキャッシュ）。2026-12-11 に Claude API の資料で確認:
+#   書き込み 1.25倍、読み込み 0.1倍（Claude Sonnet 5.5 は 0.05倍）
+#   Anthropic の返事の usage では、input_tokens にキャッシュの分は含まれず、
+#   cache_creation_input_tokens（書き込み）・cache_read_input_tokens（読み込み）として別に返ってくる
+CACHE_WRITE_MULTIPLIER = 1.25
+CACHE_READ_MULTIPLIER = {'claude-sonnet-5-5': 0.05}
+DEFAULT_CACHE_READ_MULTIPLIER = 0.1
+
+
+def estimate_cost_yen(model, input_tokens, output_tokens, environ=None, cache_write_tokens=0, cache_read_tokens=0):
+    """トークン数から概算の費用（円）。料金の分からないモデルは None。
+    input_tokens はキャッシュを使わなかった入力。キャッシュの書き込み・読み込みは別に渡す"""
     price = PRICES_USD_PER_MTOK.get(model)
     if price is None:
         return None
-    usd = ((input_tokens or 0) * price[0] + (output_tokens or 0) * price[1]) / 1_000_000
+    read_multiplier = CACHE_READ_MULTIPLIER.get(model, DEFAULT_CACHE_READ_MULTIPLIER)
+    usd = ((input_tokens or 0) * price[0]
+           + (cache_write_tokens or 0) * price[0] * CACHE_WRITE_MULTIPLIER
+           + (cache_read_tokens or 0) * price[0] * read_multiplier
+           + (output_tokens or 0) * price[1]) / 1_000_000
     return usd * yen_per_usd(environ)
 
 

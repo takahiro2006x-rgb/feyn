@@ -9,6 +9,9 @@
   * JSON がほしいとき（会話後の分析）は output_config.format に JSON Schema を渡す
   * temperature などは送らない（今のAPIの版では使えない）
   * 安全のために断られたとき（stop_reason が refusal）は、Feynの言葉で勉強に戻す返事にする
+  * 毎回同じシステムプロンプト（Feynの指示）は、プロンプトキャッシュ（cache_control）を付けて送る。
+    同じ会話の2回目からは、キャッシュから読む分の入力が 0.1倍の料金になる（5分のキャッシュ。会話の返事の間隔はふつう5分より短い）。
+    Claude Haiku 5.5 は 512 トークン以上でないとキャッシュされない（短いと付けても何も起きない。料金も変わらない）
 """
 import base64
 import json
@@ -48,11 +51,19 @@ def _text_of(response):
 
 
 def usage_of(response):
-    """(入力トークン数, 出力トークン数)。分からなければ (None, None)"""
+    """(入力, 出力, キャッシュの書き込み, キャッシュの読み込み) のトークン数。分からなければ (None, None)。
+    入力（input_tokens）には、キャッシュの書き込み・読み込みの分は含まれない（Anthropic の数え方）"""
     usage = getattr(response, 'usage', None)
     if usage is None:
         return None, None
-    return getattr(usage, 'input_tokens', None), getattr(usage, 'output_tokens', None)
+    return (getattr(usage, 'input_tokens', None), getattr(usage, 'output_tokens', None),
+            getattr(usage, 'cache_creation_input_tokens', None) or 0,
+            getattr(usage, 'cache_read_input_tokens', None) or 0)
+
+
+def system_blocks(instruction):
+    """システムプロンプトを、プロンプトキャッシュの印を付けた形にする（中身はそのまま）"""
+    return [{'type': 'text', 'text': instruction, 'cache_control': {'type': 'ephemeral'}}]
 
 
 class AnthropicChatSession:
@@ -86,7 +97,7 @@ class AnthropicChatSession:
         response = self._client.messages.create(
             model=self._model,
             max_tokens=MAX_TOKENS,
-            system=self._instruction,
+            system=system_blocks(self._instruction),
             messages=messages,
             output_config={'effort': EFFORT},
         )

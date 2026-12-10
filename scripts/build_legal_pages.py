@@ -36,6 +36,8 @@ TEMPLATE = '''<!DOCTYPE html>
       (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   </script>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
   <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
   <style>
     /* 文書のページ（特商法・利用規約・プライバシーポリシー）。ルールは docs/DESIGN.md、トークンは theme.css */

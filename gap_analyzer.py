@@ -11,6 +11,7 @@
 #      ギャップを3類型 + 理解度スコアとして抽出する
 # =====================================================
 import difflib
+import inspect
 import json
 
 from google.genai import types
@@ -151,6 +152,14 @@ def build_analysis_prompt(subject, difficulty, transcript_rows, existing_topics=
 """
 
 
+def _accepts_error(callback):
+    try:
+        params = inspect.signature(callback).parameters
+    except (TypeError, ValueError):
+        return False
+    return 'error' in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
 def analyze_session(client, models, subject, difficulty, transcript_rows, existing_topics=None,
                      on_attempt=None, groq_client=None, groq_models=()):
     """対話履歴を分析して知識ギャップを構造化して返す
@@ -179,7 +188,8 @@ def analyze_session(client, models, subject, difficulty, transcript_rows, existi
                     response_format={'type': 'json_object'},
                 )
                 result = json.loads(resp.choices[0].message.content)
-                usage = (getattr(resp.usage, 'prompt_tokens', None), getattr(resp.usage, 'completion_tokens', None))                     if getattr(resp, 'usage', None) else None
+                usage = (getattr(resp.usage, 'prompt_tokens', None), getattr(resp.usage, 'completion_tokens', None)) \
+                    if getattr(resp, 'usage', None) else None
             elif provider in ('anthropic', 'openai'):
                 # Claude・OpenAI は JSON Schema でスキーマを強制する（Gemini の形のスキーマを変換して渡す）
                 module = llm_anthropic if provider == 'anthropic' else llm_openai
@@ -207,7 +217,11 @@ def analyze_session(client, models, subject, difficulty, transcript_rows, existi
                     on_attempt(model, True)
         except Exception as e:
             if on_attempt:
-                on_attempt(model, False)
+                # エラーを受け取れるコールバックには渡す（クレジット切れの記録用）。受け取れないものは今までどおり
+                if _accepts_error(on_attempt):
+                    on_attempt(model, False, error=e)
+                else:
+                    on_attempt(model, False)
             err = str(e)
             # 枠切れ(429)・過負荷(503)・モデルが見つからない(404)はモデル単位の問題なので次のモデルで再挑戦する
             if llm.classify_error(e) in llm.RETRYABLE_ON_NEXT_MODEL:

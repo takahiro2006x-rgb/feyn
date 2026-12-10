@@ -133,7 +133,7 @@ def start():
             core.log_api_call(model, 'start', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:
-            core.log_api_call(model, 'start', False, conv_id=conv_id)
+            core.log_api_call(model, 'start', False, conv_id=conv_id, error=e)
             kind = llm.classify_error(e)
             # 枠切れ(429)・過負荷(503)・モデルが見つからない(404)はモデル単位の問題なので次のモデルで再挑戦する
             if kind == llm.ERROR_QUOTA:
@@ -169,7 +169,7 @@ def start():
     }
 
     # 見守りの目印（【見守り:…】）は生徒に見せず、要確認として記録する
-    reply, flags = safety.extract(response.text or '')
+    reply, flags = safety.extract(tutoring.plain(response.text or ''))
     safety.record(session['user_id'], conv_id, flags, 'start')
     today = core.today_jst_str()
     with core.get_db() as conn:
@@ -229,7 +229,7 @@ def chat():
             core.log_api_call(sess['model'], 'chat', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:
-            core.log_api_call(sess['model'], 'chat', False, conv_id=conv_id)
+            core.log_api_call(sess['model'], 'chat', False, conv_id=conv_id, error=e)
             kind = llm.classify_error(e)
 
             # 過負荷はまず同じモデルで少し待って再試行する
@@ -252,7 +252,7 @@ def chat():
                     return jsonify({'error': '本日のAPI利用上限に達しました。'}), 429
             return jsonify({'error': 'AIサーバーが混み合っています。'}), 503
 
-    reply, flags = safety.extract(response.text or '')
+    reply, flags = safety.extract(tutoring.plain(response.text or ''))
     safety.record(session['user_id'], conv_id, flags, 'chat')
     is_done = '【会話終了】' in reply
     reply   = reply.replace('【会話終了】', '').strip()
@@ -434,8 +434,8 @@ def complete():
             core.client, core.ALL_MODELS, subject, difficulty,
             [{'role': r['role'], 'message': r['message']} for r in rows],
             existing_topics=[r['topic'] for r in topic_rows],
-            on_attempt=lambda model, ok, usage=None: core.log_api_call(
-                model, 'analysis', ok, usage=usage, conv_id=conv_id),
+            on_attempt=lambda model, ok, usage=None, error=None: core.log_api_call(
+                model, 'analysis', ok, usage=usage, conv_id=conv_id, error=error),
             groq_client=core.groq_client, groq_models=core.llm.GROQ_MODELS,
         )
         if analysis:
@@ -481,7 +481,7 @@ def hint():
     result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint', conv_id=conv_id)
     if result is None:
         return jsonify({'error': 'ヒントを取得できませんでした。少し待ってからもう一度試してください。'}), 503
-    result, flags = safety.extract(result)
+    result, flags = safety.extract(tutoring.plain(result))
     safety.record(session['user_id'], conv_id, flags, 'hint')
     return jsonify({'hint': result.strip()})
 
@@ -510,6 +510,6 @@ def reveal():
     result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal', conv_id=conv_id)
     if result is None:
         return jsonify({'error': '答えを取得できませんでした。少し待ってからもう一度試してください。'}), 503
-    result, flags = safety.extract(result)
+    result, flags = safety.extract(tutoring.plain(result))
     safety.record(session['user_id'], conv_id, flags, 'reveal')
     return jsonify({'answer': result.strip()})

@@ -218,7 +218,8 @@ def _demo_school():
 def _signup(client, email, name, teacher=False, join=True):
     body = {'email': email, 'name': name, 'password': PASSWORD,
             'security_question': core.SECURITY_QUESTIONS[0], 'security_answer': 'demo',
-            'birth_year': 2000, 'birth_month': 1}   # デモの生徒は18歳以上にしておく
+            'birth_year': 2000, 'birth_month': 1,   # デモの生徒は18歳以上にしておく
+            'agree_terms': True}
     if teacher:
         body['teacher_code'] = _demo_school()['teacher_code']
     elif join:

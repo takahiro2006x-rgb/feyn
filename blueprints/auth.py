@@ -11,6 +11,10 @@ import schools
 
 auth_bp = Blueprint('auth', __name__)
 
+# 利用規約・プライバシーポリシーの版（同意した版として users.terms_version に残す。内容を大きく変えたら上げる）
+TERMS_VERSION = '2026-12-11'
+TERMS_REQUIRED_MESSAGE = '利用規約とプライバシーポリシーへの同意が必要です。チェックを入れてください'
+
 GUARDIAN_REQUIRED_MESSAGE = ('18歳未満の方は、保護者の方の同意が必要です。'
                              '保護者の方と一緒に利用規約とプライバシーポリシーを読んで、チェックを入れてください')
 
@@ -100,6 +104,10 @@ def signup():
     if not security_answer:
         return jsonify({'error': '秘密の質問の答えを入力してください'}), 400
 
+    # 利用規約・プライバシーポリシー（米国の Render・Anthropic で処理されることを含む）への同意。生徒も先生も必要
+    if data.get('agree_terms') is not True:
+        return jsonify({'error': TERMS_REQUIRED_MESSAGE, 'terms_required': True}), 400
+
     # 生徒は、生まれた年と月を聞く（18歳未満なら保護者の同意が必要）。先生アカウントには聞かない
     birth_year = birth_month = None
     consent = False
@@ -121,14 +129,15 @@ def signup():
         with core.get_db() as conn:
             conn.execute(
                 'INSERT INTO users (email, name, password_hash, role, security_question, security_answer_hash, last_login, '
-                'school_id, onboarded, birth_year, birth_month, guardian_consent, guardian_consent_at) '
+                'school_id, onboarded, birth_year, birth_month, guardian_consent, guardian_consent_at, '
+                'terms_agreed_at, terms_version) '
                 'VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, '
-                'CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END)',
+                'CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END, CURRENT_TIMESTAMP, ?)',
                 (email, name, generate_password_hash(password), role,
                  security_question, generate_password_hash(security_answer), school_id,
                  # 使い方ガイドは生徒にだけ出す（先生は最初から表示済み扱い）
                  0 if role == 'student' else 1,
-                 birth_year, birth_month, 1 if consent else 0, 1 if consent else 0)
+                 birth_year, birth_month, 1 if consent else 0, 1 if consent else 0, TERMS_VERSION)
             )
             conn.commit()
             user = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()

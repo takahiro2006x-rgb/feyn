@@ -63,8 +63,15 @@ def pages():
             yield name, f.read()
 
 
-def check(name, text):
+BILLING_PENDING = ('data-billing-pending', '有料プランは準備中')
+
+
+def check(name, text, environ=None):
     errors, warnings = [], []
+    # 有料プランを出す（BILLING_ENABLED=true）のに、規約・特商法の表記が「有料プランは準備中」のまま
+    if ai_config.billing_enabled(os.environ if environ is None else environ) and any(m in text for m in BILLING_PENDING):
+        errors.append('BILLING_ENABLED=true ですが、このページは「有料プランは準備中」のまま。'
+                      '料金・自動更新・返金（特商法の表記は販売事業者・価格・支払い方法など）を書いてから有料プランを出す')
     if 'contact-pending' in text and 'id="contactBtn"' not in text:
         warnings.append('相談の送り先（CONTACT_EMAIL）が未設定、またはダミーのアドレス。LPの相談ボタンは「準備中」と表示される')
     for m in PLACEHOLDER_SECTION.finditer(text):

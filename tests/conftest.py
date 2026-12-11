@@ -105,6 +105,7 @@ def _signup_payload(**overrides):
         # 生徒は生まれた年と月が必要（18歳以上にしておく。18歳未満のテストは保護者の同意を渡す）
         'birth_year':        2000,
         'birth_month':       1,
+        'agree_terms':       True,   # 利用規約・プライバシーポリシーへの同意（チェックボックス）
     }
     payload.update(overrides)
     return payload

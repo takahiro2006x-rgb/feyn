@@ -278,6 +278,9 @@ def init_db():
         db.add_column_if_missing(conn, 'knowledge_gaps', 'review_count INTEGER NOT NULL DEFAULT 0')
         db.add_column_if_missing(conn, 'knowledge_gaps', 'next_review TEXT')
         db.add_column_if_missing(conn, 'users', 'last_login TIMESTAMP')
+        # 利用規約・プライバシーポリシーに同意した日時と版（2026-12-11 から。それより前の登録は NULL）
+        db.add_column_if_missing(conn, 'users', 'terms_agreed_at TIMESTAMP')
+        db.add_column_if_missing(conn, 'users', 'terms_version TEXT')
         db.add_column_if_missing(conn, 'users', 'school_id INTEGER')
         # 同じ科目でも「会話を始めた回」ごとに区別するための識別子（過去データはNULLのまま=日付+科目でまとめる）
         db.add_column_if_missing(conn, 'conversation_logs', 'session_id TEXT')

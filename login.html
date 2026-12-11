@@ -160,7 +160,7 @@
     <!-- ニックネーム（新規登録のみ） -->
     <div class="field" id="nameField" style="display:none">
       <label>ニックネーム（Feynが呼ぶ名前）</label>
-      <input type="text" id="nameInput" placeholder="例: たかひろ" maxlength="20" autocomplete="nickname">
+      <input type="text" id="nameInput" placeholder="例: たろう" maxlength="20" autocomplete="nickname">
     </div>
 
     <!-- パスワード（ログイン・新規登録） -->
@@ -237,6 +237,13 @@
       <input type="password" id="newPasswordInput" placeholder="8文字以上" autocomplete="new-password">
     </div>
 
+    <!-- 利用規約・プライバシーポリシーへの同意（新規登録のみ。生徒も先生も。チェックしないと登録できない）。
+         外国（米国）にある事業者に送ることへの同意も兼ねる（プライバシーポリシー「5」） -->
+    <div class="consent-box" id="termsBox" hidden>
+      <label class="consent-check"><input type="checkbox" id="termsInput"> 利用規約とプライバシーポリシーに同意します</label>
+      <p class="consent-note">入力した内容は、米国のサーバー（Render）と、米国のAI（Anthropic）で処理されます。登録の前に<a href="/terms" target="_blank" rel="noopener">利用規約</a>と<a href="/privacy" target="_blank" rel="noopener">プライバシーポリシー</a>を読んでください。</p>
+    </div>
+
     <div class="error"   id="errorMsg"></div>
     <div class="success" id="successMsg" style="display:none"></div>
 
@@ -295,6 +302,8 @@
       birthMonthInput:      document.getElementById('birthMonthInput'),
       consentBox:           document.getElementById('consentBox'),
       consentInput:         document.getElementById('consentInput'),
+      termsBox:             document.getElementById('termsBox'),
+      termsInput:           document.getElementById('termsInput'),
       minorsClosedNote:     document.getElementById('minorsClosedNote'),
       joinCodeField:        document.getElementById('joinCodeField'),
       joinCodeInput:        document.getElementById('joinCodeInput'),
@@ -346,6 +355,7 @@
       els.teacherCodeField.style.display     = isSignup ? 'flex' : 'none';
       els.securityQuestionField.style.display = isSignup ? 'flex' : 'none';
       els.securityAnswerField.style.display  = isSignup ? 'flex' : 'none';
+      els.termsBox.hidden = !isSignup;
       // forgot2-only
       els.questionDisplayField.style.display = isForgot2 ? 'flex' : 'none';
       els.forgotAnswerField.style.display    = isForgot2 ? 'flex' : 'none';
@@ -373,6 +383,9 @@
         els.toggleLink.textContent = 'ログインはこちら';
       }
     }
+
+    // サーバーの auth.py（TERMS_REQUIRED_MESSAGE）と同じ文
+    const TERMS_REQUIRED_MESSAGE = '利用規約とプライバシーポリシーへの同意が必要です。チェックを入れてください';
 
     // ===== 生まれた年と月・保護者の同意（サーバーの minors.py と同じ数え方） =====
     // 誕生月が終わるまでは、まだその歳になっていないとみなす（安全側）
@@ -472,8 +485,10 @@
         if (isMinorSelected() && !allowMinors)  { els.errorMsg.textContent = els.minorsClosedNote.textContent; return; }
         if (isMinorSelected() && !guardian_consent) { els.errorMsg.textContent = '18歳未満の方は、保護者の方の同意が必要です。チェックを入れてください'; return; }
       }
+      const agree_terms = els.termsInput.checked;
+      if (!agree_terms) { els.errorMsg.textContent = TERMS_REQUIRED_MESSAGE; return; }
 
-      const res  = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, name, password, teacher_code, join_code, security_question, security_answer, birth_year, birth_month, guardian_consent }) });
+      const res  = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, name, password, teacher_code, join_code, security_question, security_answer, birth_year, birth_month, guardian_consent, agree_terms }) });
       const data = await res.json();
       if (!res.ok) { els.errorMsg.textContent = data.error || 'エラーが発生しました'; return; }
       window.location.href = '/';

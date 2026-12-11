@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
-"""プライバシーポリシー・利用規約のページを、下書き（docs/drafts/*.md）から作る。
+"""プライバシーポリシー・利用規約のページを、元の文章（docs/drafts/*.md）から作る。
 
   py scripts/build_legal_pages.py
 
 - 中身を直すときは docs/drafts/ の .md を書き換えて、このスクリプトを実行し直す
 - 作られる privacy.html / terms.html は、特定商取引法の表記（tokushoho.html）と同じ作り
-- 冒頭の「> 」で始まる注意書きは、黄色い「下書き・公開前に要確認」の枠になる
+- 冒頭に「> 」で始まる注意書きがあるときだけ、黄色い「下書き・公開前に要確認」の枠を出す（確定版には書かない）
 - 【 】で囲んだ所（まだ決まっていない所）は赤字になる
+- 本文の {制定日} は EFFECTIVE_DATE に置き換える（公開日が決まったら、ここだけ直して実行し直す）
 必要なもの: pip install markdown
 """
 import html
@@ -16,6 +17,9 @@ import re
 import markdown
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# 制定日（プライバシーポリシー・利用規約）。テスターに公開する日に合わせる
+EFFECTIVE_DATE = '2026年12月11日'
 
 PAGES = [
     ('docs/drafts/privacy_policy.md', 'privacy.html', 'プライバシーポリシー'),
@@ -95,11 +99,7 @@ TEMPLATE = '''<!DOCTYPE html>
   </header>
 
   <main class="container">
-    <div class="todo-banner" role="note">
-      <p><strong>下書き・公開前に要確認。</strong>このページはまだ確定していません。<span class="fill-in">赤字の【 】</span>の所を埋め、専門家の確認を受けてから公開してください。</p>
-{notes}
-    </div>
-    <article class="doc">
+{banner}    <article class="doc">
 {body}
     </article>
   </main>
@@ -122,7 +122,7 @@ def build(src, title):
         else:
             in_notes = False
             rest.append(line)
-    body = markdown.markdown('\n'.join(rest), extensions=['tables', 'sane_lists'])
+    body = markdown.markdown('\n'.join(rest).replace('{制定日}', EFFECTIVE_DATE), extensions=['tables', 'sane_lists'])
     body = body.replace('（下書き）', '')
     notes_html = '\n'.join(
         f'      <p>{markdown.markdown(n).removeprefix("<p>").removesuffix("</p>")}</p>' for n in notes if n
@@ -130,7 +130,13 @@ def build(src, title):
 
     def mark(fragment):
         return re.sub(r'【([^】]*)】', r'<span class="fill-in">【\1】</span>', fragment)
-    return TEMPLATE.format(title=html.escape(title), notes=mark(notes_html), body=mark(body))
+    banner = ''
+    if notes:
+        banner = ('    <div class="todo-banner" role="note">\n'
+                  '      <p><strong>下書き・公開前に要確認。</strong>このページはまだ確定していません。'
+                  '<span class="fill-in">赤字の【 】</span>の所を埋め、専門家の確認を受けてから公開してください。</p>\n'
+                  f'{mark(notes_html)}\n    </div>\n')
+    return TEMPLATE.format(title=html.escape(title), banner=banner, body=mark(body))
 
 
 if __name__ == '__main__':

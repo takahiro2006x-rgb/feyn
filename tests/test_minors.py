@@ -197,7 +197,7 @@ def test_legal_pages_explain_birth_and_guardian_consent():
     privacy = open('privacy.html', encoding='utf-8').read()
     assert '生まれた年と月' in privacy and '年齢の確認' in privacy
     assert '18歳未満の方は、保護者の同意を得たうえで登録・利用してください' in privacy
-    assert '【要確認：本番で使うAIの提供元' in privacy           # 送り先のAIは設定に合わせて書き換える
+    assert 'Anthropic の Claude API（米国）に送信されます' in privacy   # 送り先のAIは、本番の設定（anthropic）に合わせて埋めた
     terms = open('terms.html', encoding='utf-8').read()
     assert '18歳未満の方は、保護者の同意を得たうえで登録・利用してください' in terms
     assert '方針を決めて記入: 例 何歳未満' not in terms

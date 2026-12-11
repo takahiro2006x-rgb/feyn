@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """公開前チェック（scripts/check_before_deploy.py）の見つけ方のテスト。
-本物のページが「合格」かどうかは調べない（公開前の今は【要確認】が残っているのが正しいため）"""
+本物の規約・特商法のページが「合格」かは tests/test_policy_answers.py で調べる"""
 import importlib.util
 import os
 

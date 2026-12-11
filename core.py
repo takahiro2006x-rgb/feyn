@@ -278,6 +278,9 @@ def init_db():
         db.add_column_if_missing(conn, 'knowledge_gaps', 'review_count INTEGER NOT NULL DEFAULT 0')
         db.add_column_if_missing(conn, 'knowledge_gaps', 'next_review TEXT')
         db.add_column_if_missing(conn, 'users', 'last_login TIMESTAMP')
+        # 利用規約・プライバシーポリシーに同意した日時と版（2026-12-11 から。それより前の登録は NULL）
+        db.add_column_if_missing(conn, 'users', 'terms_agreed_at TIMESTAMP')
+        db.add_column_if_missing(conn, 'users', 'terms_version TEXT')
         db.add_column_if_missing(conn, 'users', 'school_id INTEGER')
         # 同じ科目でも「会話を始めた回」ごとに区別するための識別子（過去データはNULLのまま=日付+科目でまとめる）
         db.add_column_if_missing(conn, 'conversation_logs', 'session_id TEXT')
@@ -325,6 +328,23 @@ def init_db():
             conn.execute(index_sql)
 
         conn.commit()
+
+    # 4. Postgres（Supabase）のときは、public の全テーブルで RLS をオンにする（db.enable_row_level_security）。
+    #    テーブル作成とは別の接続でする: 失敗しても（持ち主でないなど）、上で作ったテーブルは残し、アプリは起動する
+    enable_rls()
+
+
+def enable_rls():
+    try:
+        with get_db() as conn:
+            enabled = db.enable_row_level_security(conn)
+        if enabled:
+            logging.getLogger('feyn').warning('RLS がオフだったテーブルで、RLS をオンにしました: %s', ', '.join(enabled))
+        return enabled
+    except Exception as e:
+        logging.getLogger('feyn').error('RLS をオンにできませんでした（アプリは動かし続けます。'
+                                        'Supabase の Security Advisor で確かめてください）: %s', e)
+        return None
 
 
 # よく使う検索のためのインデックス。SQLite・Postgresの両方で同じ書き方が使える

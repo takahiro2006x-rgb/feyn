@@ -12,6 +12,7 @@ LP・利用規約・プライバシーポリシー・特商法の表記を調べ
 - 「下書き」「雛形」の表記
 - 設定の組み合わせの間違い: ALLOW_MINORS=true なのに AI_PROVIDER=gemini（このままだとアプリが起動しない）、
   AI_PROVIDER が知らない値、AI_MODELS_<提供元> にほかの提供元のモデル名がある（そのモデルは使われない）
+- データベース（Supabase）の public のテーブルに、RLS がオフのものがある（DATABASE_URL があるときだけ調べる）
 注意（失敗にはしない）:
 - 相談の送り先（環境変数 CONTACT_EMAIL）が未設定で、LPの相談ボタンが「準備中」になっている
 - ALLOW_MINORS=true なのに、その提供元のAPIキーがこの環境に無い（本番は Render の Environment を確かめる）
@@ -21,7 +22,7 @@ LP・利用規約・プライバシーポリシー・特商法の表記を調べ
 - LPは、実際に配信するときと同じ処理（landing_render.render_landing）で作ってから調べる。
   そのため CONTACT_EMAIL は、このスクリプトを実行した環境（シェル・.env）の値を見る。
   本番の値は Render の Environment に設定されているかを別に確認すること。
-- DBにもAIにも触れない（アプリ本体は読み込まない）。
+- AIには触れない（アプリ本体は読み込まない）。DBは、DATABASE_URL があるときに RLS の状態を読むだけ（何も書き換えない）。
 - pytest には入れていない（公開前の今は【要確認】が残っているのが正しい状態のため）。
 """
 import os
@@ -63,8 +64,15 @@ def pages():
             yield name, f.read()
 
 
-def check(name, text):
+BILLING_PENDING = ('data-billing-pending', '有料プランは準備中')
+
+
+def check(name, text, environ=None):
     errors, warnings = [], []
+    # 有料プランを出す（BILLING_ENABLED=true）のに、規約・特商法の表記が「有料プランは準備中」のまま
+    if ai_config.billing_enabled(os.environ if environ is None else environ) and any(m in text for m in BILLING_PENDING):
+        errors.append('BILLING_ENABLED=true ですが、このページは「有料プランは準備中」のまま。'
+                      '料金・自動更新・返金（特商法の表記は販売事業者・価格・支払い方法など）を書いてから有料プランを出す')
     if 'contact-pending' in text and 'id="contactBtn"' not in text:
         warnings.append('相談の送り先（CONTACT_EMAIL）が未設定、またはダミーのアドレス。LPの相談ボタンは「準備中」と表示される')
     for m in PLACEHOLDER_SECTION.finditer(text):
@@ -115,6 +123,43 @@ def check_settings(environ=None):
     return errors, warnings, summary
 
 
+def _database_url(environ):
+    url = (environ.get('DATABASE_URL') or '').strip()
+    if len(url) >= 2 and url[0] == url[-1] and url[0] in ('"', "'"):
+        url = url[1:-1].strip()
+    return url
+
+
+def check_database(environ=None, connect=None):
+    """本番のデータベース（Supabase）で、RLS がオフの public のテーブルがないか。戻り値は (要対応, 注意, 説明)。
+    DATABASE_URL がこの環境にないとき（手元の SQLite）は調べない。読むだけで、何も書き換えない"""
+    environ = os.environ if environ is None else environ
+    url = _database_url(environ)
+    if not url.startswith(('postgres://', 'postgresql://')):
+        return [], [], 'DATABASE_URL（Postgres）がこの環境にないので、調べていません（本番のDBを調べるときは DATABASE_URL を入れて実行する）'
+    import db
+    try:
+        if connect is None:
+            import psycopg2
+            import psycopg2.extras
+            conn = psycopg2.connect(url, connect_timeout=10)
+            cursor_factory = psycopg2.extras.RealDictCursor
+        else:
+            conn, cursor_factory = connect(url), None
+        try:
+            cur = conn.cursor(cursor_factory=cursor_factory) if cursor_factory else conn.cursor()
+            cur.execute(db.TABLES_WITHOUT_RLS_SQL)
+            names = [row['tablename'] for row in cur.fetchall()]
+        finally:
+            conn.close()
+    except Exception as e:
+        return [], [f'データベースにつなげず、RLS を調べられませんでした（{type(e).__name__}）'], 'RLS: 調べられなかった'
+    errors = [f'public.{name} の RLS がオフ（Supabase の自動のAPIから読み書きできてしまう。'
+              'アプリを起動し直すとオンになる。すぐ直すなら SQL Editor で '
+              f'ALTER TABLE public."{name}" ENABLE ROW LEVEL SECURITY;）' for name in names]
+    return errors, [], 'RLS: public のテーブルをすべて調べた'
+
+
 def main():
     total_errors = total_warnings = 0
     print('公開前チェック')
@@ -124,6 +169,18 @@ def main():
     total_warnings += len(warnings)
     mark = 'OK' if not errors and not warnings else ('要対応' if errors else '注意')
     print(f'\n■ 設定（この環境の環境変数・.env）: {mark}')
+    print(f'  {summary}')
+    for e in errors:
+        print(f'  ✗ {e}')
+    for w in warnings:
+        print(f'  △ {w}')
+    errors, warnings, summary = check_database()
+    total_errors += len(errors)
+    total_warnings += len(warnings)
+    mark = 'OK' if not errors and not warnings else ('要対応' if errors else '注意')
+    if '調べていません' in summary:
+        mark = '調べていない'
+    print(f'\n■ データベース（RLS）: {mark}')
     print(f'  {summary}')
     for e in errors:
         print(f'  ✗ {e}')

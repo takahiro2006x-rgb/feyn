@@ -265,3 +265,37 @@ def add_column_if_missing(conn, table, column_def):
             conn.execute(f'ALTER TABLE {table} ADD COLUMN {column_def}')
         except Exception:
             pass
+
+
+# ===== 行レベルセキュリティ（RLS） =====
+# Supabase は、public スキーマのテーブルを自動のAPI（PostgREST。anon キーで呼べる）からも見せる。
+# RLS がオフだと、そのAPIからテーブルを読み書きできてしまう（Security Advisor の「RLS がオフ」の警告）。
+# Feyn はテーブルの持ち主（postgres）でつなぐので、RLS をオンにしてポリシーを作らなくても、Feyn 自身の読み書きは変わらない
+# （持ち主は RLS を受けない。FORCE ROW LEVEL SECURITY は使わない）。自動のAPIからは何も見えなくなる。
+
+TABLES_WITHOUT_RLS_SQL = (
+    "SELECT tablename FROM pg_tables "
+    "WHERE schemaname = 'public' AND NOT rowsecurity ORDER BY tablename"
+)
+
+
+def _quote_ident(name):
+    """テーブル名を SQL の識別子として安全に書く（"..." で囲み、中の " は2つにする）"""
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def tables_without_rls(conn):
+    """public のテーブルのうち、RLS がオフのもの（Postgres のときだけ。SQLite は空）"""
+    if not USE_POSTGRES:
+        return []
+    return [row['tablename'] for row in conn.execute(TABLES_WITHOUT_RLS_SQL).fetchall()]
+
+
+def enable_row_level_security(conn):
+    """public の全テーブルで RLS をオンにする（Postgres のときだけ。ポリシーは作らない）。
+    オフのテーブルだけに ALTER TABLE をかけるので、何度実行しても同じ結果になる。戻り値はオンにしたテーブル名"""
+    names = tables_without_rls(conn)
+    for name in names:
+        conn.execute(f'ALTER TABLE public.{_quote_ident(name)} ENABLE ROW LEVEL SECURITY')
+    return names
+

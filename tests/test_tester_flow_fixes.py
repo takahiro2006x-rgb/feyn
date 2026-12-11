@@ -66,3 +66,10 @@ def test_slow_notice_is_on_the_chat_screen_and_starts_hidden():
     assert '.slow-notice[hidden] { display: none; }' in style
     rule = re.search(r'\.slow-notice \{([^}]*)\}', style).group(1)
     assert '#' not in rule   # 色はトークンだけ
+
+
+def test_signup_name_example_is_a_generic_name(client):
+    """登録の名前の例は、だれにでも当てはまる一般的な名前にする（作った人の名前を出さない）"""
+    html = client.get('/login').get_data(as_text=True)
+    assert 'placeholder="例: たろう"' in html
+    assert 'たかひろ' not in html

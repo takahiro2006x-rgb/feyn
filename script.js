@@ -868,6 +868,7 @@ async function sendMessage() {
 
   addMessage('user', text);
   textarea.value = '';
+  fitTextarea();
 
   const thinkingEl = addThinking();
 
@@ -1002,6 +1003,36 @@ resetBtn.addEventListener('click', () => {
 // Enterは改行のままにして送信は送信ボタンで行う。
 const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 sendBtn.addEventListener('click', sendMessage);
+
+// ===== 入力欄の高さ（打った文に合わせて数行まで伸ばす） =====
+// CSS の field-sizing に対応していないブラウザ（今の iPhone の Safari など）だけ、JSで高さを合わせる。
+// 上限（max-height）は CSS が決め、それより長い文は入力欄の中でスクロールする
+const textareaGrowsByItself = window.CSS && CSS.supports && CSS.supports('field-sizing', 'content');
+const narrowQuery = window.matchMedia('(max-width: 768px)');
+function fitTextarea() {
+  if (textareaGrowsByItself || !narrowQuery.matches) return;
+  textarea.style.height = '';
+  const css = getComputedStyle(textarea);
+  const min = parseFloat(css.minHeight) || 0;
+  const border = parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+  textarea.style.height = Math.max(min, textarea.scrollHeight + border) + 'px';
+}
+textarea.addEventListener('input', fitTextarea);
+
+// ===== キーボードが出たら、会話の一番下（最新のメッセージ）を見せる =====
+// （キーボードの検出と画面の詰め方は index.html の setAppHeight と style.css の .kb-open）
+function scrollMessagesToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+textarea.addEventListener('focus', () => {
+  if (!narrowQuery.matches) return;
+  // キーボードが出きって高さが変わったあとにも、もう一度合わせる
+  requestAnimationFrame(scrollMessagesToBottom);
+  setTimeout(scrollMessagesToBottom, 400);
+});
+document.addEventListener('feyn:keyboard', () => {
+  if (document.activeElement === textarea) requestAnimationFrame(scrollMessagesToBottom);
+});
 textarea.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   // 日本語入力の変換を確定するEnterでは送信しない（keyCode 229は一部ブラウザの変換中）
@@ -1062,6 +1093,7 @@ function startVoiceInput() {
       else interimText += result[0].transcript;
     }
     textarea.value = micBaseText + finalText + interimText;
+    fitTextarea();
   };
   recognition.onerror = (event) => {
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -1100,7 +1132,8 @@ if (getSpeechRecognition() && micBtn) {
 // ===== PCでページ全体がずれたら元に戻す =====
 // 画面は「各パネルの中だけがスクロールする」作りなので、ページ全体がスクロールすることはない想定。
 // それでも拡張機能やブラウザの都合でずれると、上が切れて下に余白が出るため、すぐ一番上に戻す。
-// スマホはソフトキーボードの開閉でブラウザがページを動かすので対象外
+// スマホはソフトキーボードの開閉でブラウザがページを動かすので、ここでは扱わない
+// （index.html の setAppHeight が、見えている範囲に合わせて戻す）
 if (!isTouchDevice) {
   const resetPageScroll = () => {
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
@@ -1134,6 +1167,7 @@ function insertAtCursor(text) {
   const before = textarea.value.slice(0, start);
   const after  = textarea.value.slice(end);
   textarea.value = `${before}${text}${after}`;
+  fitTextarea();
   const cursor = start + text.length;
   textarea.focus();
   textarea.setSelectionRange(cursor, cursor);

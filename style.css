@@ -828,9 +828,15 @@ a { color: inherit; }
 
 /* ===== スマホ ===== */
 @media (max-width: 768px) {
-  /* モバイルブラウザのアドレスバーで下部が隠れないよう dvh を使う */
+  /* ページ全体はスクロールさせない（スクロールするのは会話の欄の中だけ）。
+     iPhone の Safari がキーボードを出すときにページを上にずらすと、画面がずれて空白が残るため */
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  /* 見えている範囲（index.html の setAppHeight が測る --app-top・--app-height）にぴったり重ねる */
   body { height: 100dvh; height: var(--app-height, 100dvh); }
   .app {
+    position: fixed;
+    left: 0; right: 0;
+    top: var(--app-top, 0px);
     flex-direction: column;
     height: 100dvh;
     height: var(--app-height, 100dvh);
@@ -932,12 +938,25 @@ a { color: inherit; }
   .composer { padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
   .help-row { margin-bottom: 4px; }
   .input-area { gap: 4px; }
-  .input-area textarea { height: 48px; padding: 12px; }
-  @supports (field-sizing: content) { .input-area textarea { height: auto; max-height: 128px; } }
+  /* 入力欄は、打った文に合わせて4行くらいまで伸び、それ以上は中でスクロール
+     （field-sizing に対応していないブラウザは script.js の fitTextarea が高さを合わせる） */
+  .input-area textarea { height: 48px; max-height: 128px; padding: 12px; overflow-y: auto; }
+  @supports (field-sizing: content) { .input-area textarea { height: auto; } }
   .icon-btn { width: 44px; height: 48px; }
   .send-btn { padding: 0 12px; }
   .send-label { display: none; }   /* 狭い画面ではアイコンだけ（aria-label="送信" あり） */
   .math-modal { padding: 16px; }
+
+  /* ===== キーボードが出ている間だけ、画面を詰める（html.kb-open は index.html の setAppHeight が付ける） =====
+     上の段（ロゴ・科目・メニュー）、Feyn と納得度の段、「ヒント・答えを見る・FeynはAIです」の段を隠し、
+     会話と入力欄だけにする。キーボードを閉じると元に戻る（「FeynはAIです」も、閉じているときはいつも見える） */
+  .kb-open .sidebar,
+  .kb-open .chat-head,
+  .kb-open .help-row { display: none; }
+  .kb-open .messages { padding-top: 8px; padding-bottom: 12px; }
+  .kb-open .composer { padding: 4px 8px; }   /* キーボードがホームバーを覆うので、下の安全域は要らない */
+  .kb-open .input-area textarea { max-height: 112px; }
+  .kb-open .icon-btn { width: 44px; height: 44px; }   /* √・マイクは小さく（44px は守る）。送信（決定）は 48px のまま */
 }
 
 /* ===== 返事が遅いときの案内（サーバーの起動待ち） ===== */

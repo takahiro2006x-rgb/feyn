@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>Feyn - ファインマン学習アプリ</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
@@ -18,21 +18,61 @@
       localStorage.getItem('feynTheme') ||
       (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 
-    // 100vh/100dvhがブラウザによって実際のウィンドウ高さとズレて下に余白が残ることがあるため、
-    // JSで実測した高さをCSS変数として持たせて確実に一致させる。
-    // iOSのソフトキーボード開閉はwindowのresizeではなくvisualViewportのresizeで通知されることが
-    // 多いため、両方を監視する。
+    // ===== 画面の高さとソフトキーボード（スマホ） =====
+    // 100vh/100dvhはブラウザによって実際の高さとずれるため、見えている範囲（visualViewport）を
+    // JSで測り、--app-height（高さ）と --app-top（上の位置）として CSS に渡す。
+    // iPhone の Safari は、キーボードが出るとページ全体（レイアウトのビューポート）を上にずらす。
+    // 高さだけ縮めると .app が上にずれて、入力欄が画面の一番上に、キーボードの上に空白が残っていた。
+    // そこで、ずれた分は window.scrollTo(0, 0) で戻し、戻らない分は --app-top で .app を下げてそろえる。
+    // Android の Chrome は viewport の interactive-widget=resizes-content で、ページごと縮む。
+    var KEYBOARD_MIN_PX = 150;        // これ以上縮んだら「キーボードが出ている」とみなす
+    var baseHeight = 0;               // キーボードが出ていないときの高さ（向きが変わったら測り直す）
+    var baseWidth = 0;
+    var mobileQuery = window.matchMedia('(max-width: 768px) and (pointer: coarse)');
+
+    function isEditing() {
+      var el = document.activeElement;
+      return !!el && !!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|submit|file|range|color)$/.test(el.type)) || el.isContentEditable);
+    }
+
     function setAppHeight() {
-      const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-      document.documentElement.style.setProperty('--app-height', h + 'px');
+      var vv = window.visualViewport;
+      var h = (vv && vv.height) || window.innerHeight;
+      var root = document.documentElement;
+      if (window.innerWidth !== baseWidth) { baseWidth = window.innerWidth; baseHeight = 0; }
+      // キーボードが出ているか: 見えている高さが、ふだんの高さ（と window.innerHeight）より大きく減ったか。
+      // PC（マウス）や広い画面では使わない
+      var full = Math.max(baseHeight, window.innerHeight);
+      var open = !!vv && mobileQuery.matches && isEditing() && full - h > KEYBOARD_MIN_PX;
+      if (!open) baseHeight = Math.max(window.innerHeight, h);
+      var top = 0;
+      if (vv && mobileQuery.matches) {
+        // iOS がページを上にずらした分を戻す（html・body はスクロールしない作りなので、戻してよい）
+        if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
+        top = Math.max(0, Math.round(vv.offsetTop));
+      }
+      root.style.setProperty('--app-height', Math.round(h) + 'px');
+      root.style.setProperty('--app-top', top + 'px');
+      var was = root.classList.contains('kb-open');
+      root.classList.toggle('kb-open', open);
+      if (open !== was) document.dispatchEvent(new CustomEvent('feyn:keyboard', { detail: { open: open } }));
+    }
+    var pending = 0;
+    function scheduleAppHeight() {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(setAppHeight);
     }
     setAppHeight();
-    window.addEventListener('resize', setAppHeight);
-    window.addEventListener('orientationchange', setAppHeight);
+    window.addEventListener('resize', scheduleAppHeight);
+    window.addEventListener('orientationchange', function () { baseHeight = 0; setTimeout(setAppHeight, 300); });
     window.addEventListener('pageshow', setAppHeight);
     document.addEventListener('visibilitychange', setAppHeight);
+    // フォーカスの出入り（キーボードの開閉の前後）でも測り直す。iOS は開閉の動きのあとに値が落ち着くので、少し待ってもう一度
+    document.addEventListener('focusin', function () { scheduleAppHeight(); setTimeout(setAppHeight, 350); });
+    document.addEventListener('focusout', function () { setTimeout(setAppHeight, 50); setTimeout(setAppHeight, 350); });
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', setAppHeight);
+      window.visualViewport.addEventListener('resize', scheduleAppHeight);
+      window.visualViewport.addEventListener('scroll', scheduleAppHeight);
     }
   </script>
   <link rel="stylesheet" href="theme.css">

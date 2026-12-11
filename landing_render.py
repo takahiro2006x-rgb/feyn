@@ -59,6 +59,28 @@ AI_SERVICE_NAMES = {
 AI_SERVICE_BLOCK = re.compile(r'<!-- AI_SERVICE:START -->.*?<!-- AI_SERVICE:END -->', re.S)
 
 
+# プライバシーポリシー・利用規約の「現在は、18歳以上の方のみ…」など、18歳以上だけの間に出す文。ALLOW_MINORS に合わせる
+ADULTS_ONLY_BLOCK = re.compile(
+    r'<!-- ADULTS_ONLY:START -->(?P<off>.*?)(?:<!-- ADULTS_ONLY:ELSE -->(?P<on>.*?))?<!-- ADULTS_ONLY:END -->', re.S)
+
+
+def apply_minors(page, allowed):
+    """ALLOW_MINORS=false（18歳以上だけ）なら START〜ELSE の中身、true なら ELSE〜END の中身（無ければ何も）にする"""
+    if allowed:
+        return ADULTS_ONLY_BLOCK.sub(lambda m: m.group('on') or '', page)
+    return ADULTS_ONLY_BLOCK.sub(lambda m: m.group('off'), page)
+
+
+def render_legal(filename, allow_minors=None):
+    """プライバシーポリシー・利用規約のHTML（privacy.html・terms.html）を、ALLOW_MINORS に合わせて出し分ける。
+    省いたときは環境変数 ALLOW_MINORS を読む"""
+    import ai_config
+    if allow_minors is None:
+        allow_minors = ai_config.allow_minors()
+    with open(os.path.join(ROOT, filename), encoding='utf-8') as f:
+        return apply_minors(f.read(), allow_minors)
+
+
 def render_landing(billing_enabled=None, ai_provider=None):
     """LPのHTML。相談の欄（CONTACT:START〜END）・有料プランの案内（BILLING:START〜END）・
     送り先のAIサービスの名前（AI_SERVICE:START〜END）を設定に合わせて差し替える。

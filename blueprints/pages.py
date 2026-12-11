@@ -35,14 +35,15 @@ def tokushoho_page():
 
 @pages_bp.route('/privacy')
 def privacy_page():
-    # プライバシーポリシー（下書き）。docs/drafts/privacy_policy.md から scripts/build_legal_pages.py で作る
-    return send_from_directory('.', 'privacy.html')
+    # プライバシーポリシー。docs/drafts/privacy_policy.md から scripts/build_legal_pages.py で作り、
+    # 「18歳以上の方のみ」の文を ALLOW_MINORS に合わせて出し分ける（landing_render.render_legal）
+    return Response(landing_render.render_legal('privacy.html', allow_minors=core.ALLOW_MINORS), mimetype='text/html')
 
 
 @pages_bp.route('/terms')
 def terms_page():
-    # 利用規約（下書き）。docs/drafts/terms_of_service.md から scripts/build_legal_pages.py で作る
-    return send_from_directory('.', 'terms.html')
+    # 利用規約。作り方・出し分けはプライバシーポリシーと同じ
+    return Response(landing_render.render_legal('terms.html', allow_minors=core.ALLOW_MINORS), mimetype='text/html')
 
 
 @pages_bp.route('/login')

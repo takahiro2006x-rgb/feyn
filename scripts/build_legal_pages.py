@@ -8,6 +8,9 @@
 - 冒頭に「> 」で始まる注意書きがあるときだけ、黄色い「下書き・公開前に要確認」の枠を出す（確定版には書かない）
 - 【 】で囲んだ所（まだ決まっていない所）は赤字になる
 - 本文の {制定日} は EFFECTIVE_DATE に置き換える（公開日が決まったら、ここだけ直して実行し直す）
+- {{ADULTS_ONLY:START}}〜{{ADULTS_ONLY:ELSE}}〜{{ADULTS_ONLY:END}} は、HTMLのコメントの印にする。
+  配信のときに ALLOW_MINORS に合わせて出し分ける（landing_render.render_legal）:
+  false（18歳以上だけ）なら START〜ELSE（ELSE が無ければ START〜END）、true なら ELSE〜END（無ければ何も出さない）
 必要なもの: pip install markdown
 """
 import html
@@ -127,6 +130,9 @@ def build(src, title):
     notes_html = '\n'.join(
         f'      <p>{markdown.markdown(n).removeprefix("<p>").removesuffix("</p>")}</p>' for n in notes if n
         and '下書きです' not in n)
+
+    for token in ('START', 'ELSE', 'END'):
+        body = body.replace('{{ADULTS_ONLY:%s}}' % token, '<!-- ADULTS_ONLY:%s -->' % token)
 
     def mark(fragment):
         return re.sub(r'【([^】]*)】', r'<span class="fill-in">【\1】</span>', fragment)

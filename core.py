@@ -329,6 +329,23 @@ def init_db():
 
         conn.commit()
 
+    # 4. Postgres（Supabase）のときは、public の全テーブルで RLS をオンにする（db.enable_row_level_security）。
+    #    テーブル作成とは別の接続でする: 失敗しても（持ち主でないなど）、上で作ったテーブルは残し、アプリは起動する
+    enable_rls()
+
+
+def enable_rls():
+    try:
+        with get_db() as conn:
+            enabled = db.enable_row_level_security(conn)
+        if enabled:
+            logging.getLogger('feyn').warning('RLS がオフだったテーブルで、RLS をオンにしました: %s', ', '.join(enabled))
+        return enabled
+    except Exception as e:
+        logging.getLogger('feyn').error('RLS をオンにできませんでした（アプリは動かし続けます。'
+                                        'Supabase の Security Advisor で確かめてください）: %s', e)
+        return None
+
 
 # よく使う検索のためのインデックス。SQLite・Postgresの両方で同じ書き方が使える
 INDEXES = [

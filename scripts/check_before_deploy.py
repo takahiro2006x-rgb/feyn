@@ -57,11 +57,11 @@ def _blank(match):
 
 def pages():
     yield 'LP（/landing）', landing_render.render_landing()
-    for name, path in [('利用規約（/terms）', 'terms.html'),
-                       ('プライバシーポリシー（/privacy）', 'privacy.html'),
-                       ('特定商取引法の表記（/tokushoho）', 'tokushoho.html')]:
-        with open(os.path.join(ROOT, path), encoding='utf-8') as f:
-            yield name, f.read()
+    # 規約は、配信のときと同じ出し分け（ALLOW_MINORS）をしてから調べる
+    yield '利用規約（/terms）', landing_render.render_legal('terms.html')
+    yield 'プライバシーポリシー（/privacy）', landing_render.render_legal('privacy.html')
+    with open(os.path.join(ROOT, 'tokushoho.html'), encoding='utf-8') as f:
+        yield '特定商取引法の表記（/tokushoho）', f.read()
 
 
 BILLING_PENDING = ('data-billing-pending', '有料プランは準備中')

@@ -86,3 +86,42 @@ def test_old_records_with_that_notation_are_shown_correctly():
     for page in ('script.js', 'mypage.html', 'student_detail.html'):
         text = open(page, encoding='utf-8').read()
         assert "'\\\\differentialD': 'd'" in text and 'macros: { ...MATHLIVE_MACROS }' in text, page
+
+
+# ---------- 進行メモ（何回目の返事かを、AIにだけ伝える） ----------
+
+def test_progress_note_changes_with_the_turn():
+    notes = {t: tutoring.with_progress_note('磁束が変わるから', t) for t in range(1, 8)}
+    for t, text in notes.items():
+        assert text.startswith('磁束が変わるから\n\n【進行メモ') and f'相手の返事は{t}回目' in text and '触れない' in text
+    assert all('【会話終了】' not in notes[t] for t in (1, 2, 3))       # 早すぎる終わり方をさせない
+    assert '最後の質問' in notes[3]
+    for t in (4, 5, 6, 7):
+        assert '【会話終了】' in notes[t]
+        assert 'まちがい・あいまいさが残っているときだけ、終わらせずに' in notes[t]     # 回数だけで納得したことにしない
+
+
+def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):
+    import core
+    key = student_client.post('/api/start', json={'subject': '物理', 'difficulty': '大学受験'}).get_json()['session_key']
+    sess = next(iter(core.chat_sessions.values()))
+    for i, text in enumerate(('一回目', '二回目'), 1):
+        res = student_client.post('/api/chat', json={'message': text, 'session_key': key, 'message_id': f'm-{i}'})
+        assert res.status_code == 200 and '進行メモ' not in res.get_data(as_text=True)
+        sent = [h['message'] for h in sess['chat'].get_history() if h['role'] == 'user'][-1]
+        assert sent == tutoring.with_progress_note(text, i)
+    with core.get_db() as conn:
+        rows = [r['message'] for r in conn.execute("SELECT message FROM conversation_logs WHERE role = 'user' ORDER BY id")]
+    assert rows == ['一回目', '二回目']
+
+    # サーバーが再起動しても、回数の続きから数える
+    core.chat_sessions.clear()
+    student_client.post('/api/chat', json={'message': '三回目', 'session_key': key, 'message_id': 'm-3'})
+    sess = next(iter(core.chat_sessions.values()))
+    sent = [h['message'] for h in sess['chat'].get_history() if h['role'] == 'user'][-1]
+    assert sent == tutoring.with_progress_note('三回目', 3)
+
+
+def test_feyn_does_not_leak_the_answer_as_something_it_learned():
+    for text in _all_instructions():
+        assert '「教科書で見た」' in text and '自分から出さない' in text

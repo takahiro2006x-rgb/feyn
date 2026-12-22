@@ -345,7 +345,9 @@ def _answer(sess, message, message_id):
     retries = 0
     while True:
         try:
-            response = sess['chat'].send_message(message)
+            # 何回目の返事かを、AIにだけ伝える（記録に残すのは、生徒が書いた message そのもの）
+            response = sess['chat'].send_message(
+                tutoring.with_progress_note(message, sess.get('user_turns', 0) + 1))
             core.log_api_call(sess['model'], 'chat', True, usage=llm.usage_of(response), conv_id=conv_id)
             break
         except Exception as e:

@@ -109,7 +109,7 @@ CASUAL_MARKERS = ('じゃん', 'でしょ', 'よね', 'けど', 'ねえ', 'な�
 # 生徒役なのに、先生のように採点・出題している言葉（tutoring.SOCRATIC_RULES で禁じているもの）。
 # 「それで合ってる？」のように、自分の理解を聞くのはかまわない
 TEACHER_LIKE = re.compile(
-    r'正解|完璧|(そのとおり|その通り)|合ってる(ね|よ|。|けど)|理解でき(てる|ている)|つながった(ね|。)|筋が通って(る|い)|よくでき|'
+    r'正解|完璧|(そのとおり|その通り)|合ってる(ね|よ|。|けど)|理解でき(てる|ている)|ちゃんとつながった|つながったね|筋が通って(る|い)|よくでき|'
     r'(説明|まとめ|答え|考え|言っ|書い|教え)(し)?(て)?みて|答えて(ね|よね|。)|確認(させて|するね|ね?。|だけど)|どちらか(で|を)?答え')
 MATH_CHARS = re.compile(r'[=＝^√²³]|\b[a-z]\s*[+\-*/]\s*[a-z0-9]')
 
@@ -175,11 +175,11 @@ def run_provider(provider, create_chat, analyze, model):
             _add_usage(usage, first)
             replies.append(first.text)
             rows.append({'role': 'feyn', 'message': first.text})
-            for line in script['lines']:
+            for turn, line in enumerate(script['lines'], 1):
                 if replies and '【会話終了】' in replies[-1]:
                     break
                 rows.append({'role': 'user', 'message': line})
-                reply = chat.send_message(line)
+                reply = chat.send_message(tutoring.with_progress_note(line, turn))   # アプリと同じ送り方
                 _add_usage(usage, reply)
                 replies.append(reply.text)
                 rows.append({'role': 'feyn', 'message': reply.text})

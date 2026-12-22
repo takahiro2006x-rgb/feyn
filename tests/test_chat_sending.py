@@ -21,7 +21,6 @@ const addNotice = (text) => put('notice', text);
 const addThinking = () => put('thinking', '');
 const addResultReopenButton = () => put('reopen', '');
 const textarea = { value: '' }, sendBtn = { disabled: false }, hintBtn = { disabled: false }, revealBtn = { disabled: false };
-const diffSelect = { value: '定期テスト' };
 const history = { replaceState() {} };
 let micActive = false, isBusy = false, startInFlight = false, sessionKey = null;
 let currentSubject = '物理', reviewGapId = null, assignmentId = null, subjectStats = {}, xp = 0, results = [], starts = 0;
@@ -127,7 +126,7 @@ def test_finished_conversation_is_completed_even_after_moving_or_losing_the_repl
       textarea.value = '送り直し'; await sendMessage(); await tick();
       out.lost = calls.map(c => c[0]).filter(u => u === '/api/complete').length;
     """)
-    assert out['moved']['sent'] == {'subject': '物理', 'difficulty': '定期テスト', 'gap_id': 7,
+    assert out['moved']['sent'] == {'subject': '物理', 'gap_id': 7,
                                     'assignment_id': None, 'session_key': '1_物理'}
     assert out['moved']['screen'] == [] and out['moved']['assignmentId'] == 3   # 今の会話の課題の印は消さない
     assert out['moved']['results'] == ['物理']
@@ -145,7 +144,15 @@ def test_start_hint_and_reveal_also_ignore_replies_for_another_conversation():
         assert 'if (conv === conversationId)' in part[part.index('finally'):], name
 
 
-def test_exam_type_is_remembered_and_only_current_choices_are_restored():
-    part = JS[JS.index('// ===== 試験の種類を、この端末に覚えておく'):JS.index('// ===== 設定値を読む =====')]
-    assert "localStorage.setItem(DIFFICULTY_KEY, diffSelect.value)" in part
-    assert '.some(o => o.value === saved)' in part      # 外した「中学受験」が残っていても使わない
+def test_school_and_purpose_are_remembered_and_only_current_choices_are_restored(student_client, monkeypatch):
+    # 開き直しても選び直さなくてよいように、サーバーに保存する（前は端末に「試験の種類」を覚えていた）
+    import core
+    assert "fetch('/api/profile/study'" in JS and 'schoolStage  = user.school_stage' in JS
+    monkeypatch.setattr(core, 'ALLOW_MINORS', True)
+    assert student_client.post('/api/profile/study', json={'school_stage': 'middle', 'study_purpose': 'periodic'}).status_code == 200
+    me = student_client.get('/api/me').get_json()
+    assert (me['school_stage'], me['study_purpose']) == ('middle', 'periodic')
+    # 選べなくなったもの（18歳未満を受け付けていない間の「中学」）が残っていても使わない
+    monkeypatch.setattr(core, 'ALLOW_MINORS', False)
+    me = student_client.get('/api/me').get_json()
+    assert (me['school_stage'], me['study_purpose']) == (None, None)

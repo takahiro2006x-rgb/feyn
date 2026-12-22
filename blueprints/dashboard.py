@@ -17,6 +17,7 @@ from flask import Blueprint, Response, jsonify, request
 from werkzeug.security import generate_password_hash
 
 import core
+import curriculum
 import emails
 import safety
 import schools
@@ -203,6 +204,11 @@ def create_assignment():
 
     if subject not in core.SUBJECTS:
         return jsonify({'error': '科目を指定してください'}), 400
+    stage = curriculum.stage_of(subject)
+    if stage not in curriculum.available_stages(core.ALLOW_MINORS):
+        return jsonify({'error': '中学の課題は、今はまだ出せません'}), 400
+    if stage == curriculum.UNIVERSITY:   # 科目も単元も決めないので、課題の形にならない
+        return jsonify({'error': '大学の内容は、課題に出せません'}), 400
     if not student_ids:
         return jsonify({'error': '生徒を選択してください'}), 400
 
@@ -264,7 +270,7 @@ def dashboard_api():
         params = params + ['%@' + emails.TESTER_DOMAIN]
     with core.get_db() as conn:
         students_rows = conn.execute(
-            'SELECT u.id, u.name, u.email, u.created_at, u.last_login, u.subscription_status, u.school_id '
+            'SELECT u.id, u.name, u.email, u.created_at, u.last_login, u.subscription_status, u.school_id, u.school_stage '
             "FROM users u WHERE u.role = 'student'" + cond_u + ' ORDER BY u.created_at DESC',
             params
         ).fetchall()
@@ -315,6 +321,7 @@ def dashboard_api():
             'last_login': core.to_jst_str(s['last_login']),
             'subscription_status': s['subscription_status'],
             'subjects':   counts,
+            'school_stage': s['school_stage'],   # 課題を出すとき、その生徒の学校を最初に選んでおくため
             'total':      sum(counts.values()),
         }
         if viewer['is_operator']:
@@ -326,6 +333,7 @@ def dashboard_api():
 
     response = {
         'students': result,
+        'subject_order': core.SUBJECTS,   # 科目の列の並び
         'summary': {
             'total_students': len(result),
             'total_clears':   total_clears,
@@ -478,6 +486,7 @@ def operator_safety_flags():
             'student_id': r['user_id'],
             'student_name': r['student_name'] or f"（削除済み #{r['user_id']}）",
             'school_name': None if r['school_code'] == 'DEFAULT' else r['school_name'],
+            'subject': r['subject'],   # どの学校・科目の会話か（中学の科目は「中学数学」のような名前）
             'conv_id': r['conv_id'],
             'reviewed_at': core.to_jst_str(r['reviewed_at']), 'reviewer_name': r['reviewer_name'],
         })

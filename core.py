@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 import ai_config
+import curriculum
 import db
 import gap_analyzer
 import llm
@@ -103,7 +104,8 @@ _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$')
 
 def looks_like_email(value):
     return bool(value and _EMAIL_RE.match(value))
-SUBJECTS = ['物理', '数学', '英語', '化学', '生物', '国語', '歴史']
+# 科目の一覧は curriculum.py の1か所にある（中学・高校・大学の全部）
+SUBJECTS = curriculum.SUBJECTS
 
 # 無料プランの生徒のライフ制（先生アカウント・有料プランは対象外）
 # 新しい会話を開始するたびに1つ消費、0になると一定時間ごとに1つ回復する
@@ -322,6 +324,9 @@ def init_db():
         db.add_column_if_missing(conn, 'users', 'birth_month INTEGER')
         db.add_column_if_missing(conn, 'users', 'guardian_consent INTEGER NOT NULL DEFAULT 0')
         db.add_column_if_missing(conn, 'users', 'guardian_consent_at TIMESTAMP')
+        # 今どこで何のために勉強しているか（curriculum.py の middle/high/university と exam/periodic）。まだ選んでいなければ空
+        db.add_column_if_missing(conn, 'users', 'school_stage TEXT')
+        db.add_column_if_missing(conn, 'users', 'study_purpose TEXT')
 
         # 3. よく使う検索のためのインデックス（追加のみ。IF NOT EXISTS なので何度実行しても安全）
         for index_sql in INDEXES:
@@ -1169,7 +1174,7 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
     unit       = rows[-1]['unit']
 
     # 会話はuser発言から始まる必要があるため、/api/start で送る起点メッセージを先頭に補う
-    history = [{'role': 'user', 'message': tutoring.build_kickoff(subject)}]
+    history = [{'role': 'user', 'message': tutoring.build_kickoff(subject, difficulty=difficulty)}]
     for row in rows:
         history.append({
             'role':    'user' if row['role'] == 'user' else 'model',
@@ -1184,7 +1189,11 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
                 'SELECT 1 FROM session_logs WHERE user_id = ? AND session_id = ?', (user_id, conv_id)
             ).fetchone() is not None
 
-    instruction = tutoring.build_instruction(subject, difficulty, teacher_name)
+    if curriculum.stage_of(subject) == curriculum.UNIVERSITY and unit and unit != tutoring.PHOTO_UNIT:
+        # 大学は科目も単元も無いので、生徒が入力したテーマが分からないと何の話か伝わらない
+        instruction = tutoring.build_topic_instruction(subject, difficulty, teacher_name, unit)
+    else:
+        instruction = tutoring.build_instruction(subject, difficulty, teacher_name)
     chat = create_chat(ALL_MODELS[0], instruction, history=history)
     user_turns = sum(1 for row in rows if row['role'] == 'user')
     turns = min(user_turns, 3)

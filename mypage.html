@@ -513,8 +513,8 @@
           contentEl.innerHTML = `
             <div class="empty-state">
               <div class="empty-emoji"></div>
-              <div class="empty-title">まだ判定できるデータがありません</div>
-              <div class="empty-desc">Feynとの学習を進めると、ここに偏差値が表示されます</div>
+              <div class="empty-title">${data.has_university ? '大学の内容には、偏差値を出していません' : 'まだ判定できるデータがありません'}</div>
+              <div class="empty-desc">${data.has_university ? 'テーマごとの理解度は「苦手ノート」で見られます' : 'Feynとの学習を進めると、ここに偏差値が表示されます'}</div>
             </div>
           `;
           return;
@@ -528,8 +528,9 @@
               <div class="overall-hensachi">${o.hensachi}</div>
             </div>
             <div class="overall-info">
-              <div class="overall-university">${escHtml(o.university.name)}</div>
-              <div class="overall-note">${escHtml(o.university.note)}</div>
+              ${o.university ? `<div class="overall-university">${escHtml(o.university.name)}</div>
+              <div class="overall-note">${escHtml(o.university.note)}</div>` : '<div class="overall-note">中学の科目から計算しています</div>'}
+              ${o.note ? `<div class="overall-note">${escHtml(o.note)}</div>` : ''}
             </div>
           </div>
           <div class="subject-grid">
@@ -544,7 +545,7 @@
                 <span class="subject-card-hensachi">${s.hensachi}</span>
               </div>
               <div class="subject-bar-track"><div class="subject-bar-fill" style="width:${barPercent(s.hensachi)}%"></div></div>
-              <div class="subject-card-university">${escHtml(s.university.name)}</div>
+              ${s.university ? `<div class="subject-card-university">${escHtml(s.university.name)}</div>` : ''}
             </div>
           `;
         });

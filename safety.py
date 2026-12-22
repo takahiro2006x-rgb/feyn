@@ -79,7 +79,10 @@ def list_flags(include_reviewed=False, limit=200):
         rows = conn.execute(
             'SELECT f.id, f.user_id, f.conv_id, f.kind, f.endpoint, f.created_at, f.reviewed_at, '
             'u.name AS student_name, u.email AS student_email, sc.name AS school_name, sc.join_code AS school_code, '
-            'r.name AS reviewer_name FROM safety_flags f '
+            'r.name AS reviewer_name, '
+            # どの学校・科目の会話か（本文は取り出さない）
+            '(SELECT MAX(c.subject) FROM conversation_logs c WHERE c.user_id = f.user_id AND c.session_id = f.conv_id) AS subject '
+            'FROM safety_flags f '
             'LEFT JOIN users u ON u.id = f.user_id '
             'LEFT JOIN schools sc ON sc.id = u.school_id '
             'LEFT JOIN users r ON r.id = f.reviewed_by '

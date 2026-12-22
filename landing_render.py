@@ -81,17 +81,20 @@ def render_legal(filename, allow_minors=None):
         return apply_minors(f.read(), allow_minors)
 
 
-def render_landing(billing_enabled=None, ai_provider=None):
+def render_landing(billing_enabled=None, ai_provider=None, allow_minors=None):
     """LPのHTML。相談の欄（CONTACT:START〜END）・有料プランの案内（BILLING:START〜END）・
     送り先のAIサービスの名前（AI_SERVICE:START〜END）を設定に合わせて差し替える。
-    省いた設定は、環境変数（BILLING_ENABLED・AI_PROVIDER）を読む"""
+    「中学」の科目の案内は、18歳未満を受け付けているとき（ALLOW_MINORS=true）だけ出す（ADULTS_ONLY:START〜END）。
+    省いた設定は、環境変数（BILLING_ENABLED・AI_PROVIDER・ALLOW_MINORS）を読む"""
     import ai_config
     if billing_enabled is None:
         billing_enabled = ai_config.billing_enabled()
     if ai_provider is None:
         ai_provider = ai_config.provider()
+    if allow_minors is None:
+        allow_minors = ai_config.allow_minors()
     with open(LANDING_PATH, encoding='utf-8') as f:
-        page = apply_billing(f.read(), billing_enabled)
+        page = apply_minors(apply_billing(f.read(), billing_enabled), allow_minors)
     name = html.escape(AI_SERVICE_NAMES.get(ai_provider, '外部のAIサービス'))
     page = AI_SERVICE_BLOCK.sub(lambda m: name, page)
     email = contact_email()

@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""試験の種類: 「中学受験」を選択肢から外す（今までの記録はそのまま表示する）"""
-import re
-
+"""試験の種類: 学校と目的から決まる。「中学受験」は選択肢から外した（今までの記録はそのまま表示する）"""
 import core
+import curriculum
 import tutoring
 
 INDEX = open('index.html', encoding='utf-8').read()
@@ -10,9 +9,11 @@ LANDING = open('landing.html', encoding='utf-8').read()
 
 
 def test_choices_match_the_server_list():
-    select = INDEX[INDEX.index('<select id="difficulty">'):]
-    select = select[:select.index('</select>')]
-    assert tuple(re.findall(r'<option>(.*?)</option>', select)) == tutoring.DIFFICULTIES
+    # 画面で選べる学校と目的の、全部の組み合わせ（画面は /api/curriculum から作る）
+    choices = [curriculum.difficulty_for(s['id'], p['id'] if p else None)
+               for s in curriculum.as_json(allow_minors=True)['stages'] for p in (s['purposes'] or [None])]
+    assert sorted(choices) == sorted(tutoring.DIFFICULTIES) and len(set(choices)) == 5
+    assert '<select id="difficulty">' not in INDEX
     assert '中学受験' not in INDEX and '中学受験' not in LANDING
 
 

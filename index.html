@@ -103,16 +103,15 @@
         <span class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5L12 14z" fill="#FFFFFF"/><path d="M6.5 11.6V16c0 1.2 2.5 2.5 5.5 2.5s5.5-1.3 5.5-2.5v-4.4L12 14z" fill="#FFFFFF"/></svg></span><span class="logo-text">Feyn</span>
       </a>
 
-      <p class="section-label" id="subjectLabel">科目</p>
-      <nav class="subject-list" aria-labelledby="subjectLabel">
-        <div class="subject active" data-subject="物理" role="button" tabindex="0" aria-current="true">物理</div>
-        <div class="subject" data-subject="数学" role="button" tabindex="0">数学</div>
-        <div class="subject" data-subject="英語" role="button" tabindex="0">英語</div>
-        <div class="subject" data-subject="化学" role="button" tabindex="0">化学</div>
-        <div class="subject" data-subject="生物" role="button" tabindex="0">生物</div>
-        <div class="subject" data-subject="国語" role="button" tabindex="0">国語</div>
-        <div class="subject" data-subject="歴史" role="button" tabindex="0">歴史</div>
-      </nav>
+      <!-- 学校と目的（例: 高校・受験）。押すと、チャット欄で選び直せる。中身は script.js の renderSubjectList -->
+      <button class="stage-btn" id="stageBtn" type="button" hidden>
+        <span class="stage-text"><span id="stageName"></span><span class="stage-purpose" id="stagePurpose"></span></span>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+
+      <!-- 科目は、選んだ学校に合わせて script.js が並べる（一覧はサーバーの curriculum.py） -->
+      <p class="section-label" id="subjectLabel" hidden>科目</p>
+      <nav class="subject-list" id="subjectList" aria-labelledby="subjectLabel"></nav>
 
       <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="sideMore" aria-label="メニュー">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="menu-dot" id="menuDot" hidden></span>
@@ -133,13 +132,6 @@
           <div class="settings">
             <label for="teacherName">ニックネーム</label>
             <input type="text" id="teacherName" value="" />
-            <label for="difficulty">試験の種類</label>
-            <select id="difficulty">
-              <option>大学受験</option>
-              <option>高校受験</option>
-              <option>定期テスト</option>
-              <option>大学試験</option>
-            </select>
           </div>
         </details>
 
@@ -223,7 +215,7 @@
           <span class="avatar avatar-lg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5L12 14z" fill="#FFFFFF"/><path d="M6.5 11.6V16c0 1.2 2.5 2.5 5.5 2.5s5.5-1.3 5.5-2.5v-4.4L12 14z" fill="#FFFFFF"/></svg></span>
           <div class="feyn-id-text">
             <div class="char-name">Feyn <span class="ai-badge" title="Feynは人ではなくAIです">AI</span></div>
-            <div class="char-meta"><span class="subject-badge" id="subjectBadge">物理</span><span class="char-role" id="charRole">物理を教わる生徒役</span></div>
+            <div class="char-meta"><span class="subject-badge" id="subjectBadge"></span><span class="char-role" id="charRole">あなたに教わる生徒役</span></div>
           </div>
         </div>
         <div class="xp-area" id="xpArea">

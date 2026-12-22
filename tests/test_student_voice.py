@@ -144,6 +144,14 @@ def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):
     assert sent == tutoring.with_progress_note('三回目', 3)
 
 
+def test_feyn_does_not_shake_what_the_student_got_right():
+    # 2026-12-23: 「30個ずつ」と正しく言えた生徒に「20%じゃなかったっけ？」と言って、混乱させた
+    for text in _all_instructions():
+        assert '相手が正しく言えた所は、そのまま受け取って先へ進む' in text and '正しい所をゆさぶらない' in text
+    for turn in range(1, 8):
+        assert 'くいちがっていない所は疑わず' in tutoring.with_progress_note('磁束が変わるから', turn)
+
+
 def test_feyn_does_not_solve_it_when_told_to_do_it_itself():
     # 2026-12-23: 「自分で計算してみて」と言われて、Feynが答えまで解いてしまった
     for text in _all_instructions():

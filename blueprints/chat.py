@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """チュータリングの本体API（開始・対話・再開・完了・ヒント・答え）"""
 import base64
+import threading
 import time
 import uuid
 from datetime import timedelta
@@ -213,6 +214,7 @@ def start():
         'assignment_id': assignment['id'] if assignment else None,
         'done':          False,  # Feynが【会話終了】を出したらTrueになる
         'user_turns':    0,      # 生徒が返信した回数（turns と違って3で止めない。利用状況の計測用）
+        'lock':          threading.Lock(),  # 同じ会話の発言を1つずつ処理する（/api/chat）
     }
 
     # 見守りの目印（【見守り:…】）は生徒に見せず、要確認として記録する
@@ -225,9 +227,10 @@ def start():
                 "UPDATE knowledge_gaps SET status = 'reviewing' WHERE id = ?", (gap['id'],)
             )
         conn.execute(
-            'INSERT INTO conversation_logs (user_id, subject, difficulty, role, message, session_date, session_id, unit) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            (session['user_id'], subject, difficulty, 'feyn', reply, today, conv_id, unit)
+            'INSERT INTO conversation_logs (user_id, subject, difficulty, role, message, session_date, session_id, unit, '
+            'gap_id, assignment_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (session['user_id'], subject, difficulty, 'feyn', reply, today, conv_id, unit,
+             gap['id'] if gap else None, assignment['id'] if assignment else None)
         )
         conn.commit()
 
@@ -235,6 +238,59 @@ def start():
             else 'topic' if topic else 'normal')
     core.log_event('conversation_started', session['user_id'], conv_id=conv_id, subject=subject, mode=mode)
     return jsonify({'reply': reply, 'session_key': session_key, 'subject': subject})
+
+
+# 送り直しが、まだ返事を待っている最初の送信に追いついたときに、終わるのを待つ秒数。
+# サーバーが同時に処理できるのは8つ（gunicorn.conf.py）なので、長くふさがない
+SAME_CONVERSATION_WAIT = 20
+MESSAGE_ID_MAX_LENGTH = 64
+
+
+def _already_answered(sess, user_id, message_id):
+    """同じ番号の発言にもう返事をしていれば、その返事（通信が切れて生徒に届かなかったもの）。まだなら None"""
+    if not (message_id and sess.get('conv_id')):
+        return None
+    with core.get_db() as conn:
+        rows = conn.execute(
+            'SELECT message, message_id FROM conversation_logs '
+            "WHERE user_id = ? AND session_id = ? AND role = 'feyn' ORDER BY id",
+            (user_id, sess['conv_id'])
+        ).fetchall()
+    reply = next((r['message'] for r in rows if r['message_id'] == message_id), None)
+    if reply is None:
+        return None
+    # 会話を終わらせた返事なら、届いたときと同じように「終わった」と伝える
+    is_done = bool(sess.get('done')) and rows[-1]['message_id'] == message_id
+    return {'reply': reply, 'is_done': is_done, 'progress': 100 if is_done else sess['turns'] * 25}
+
+
+def _record_finish(conn, sess, user_id):
+    """Feynが納得したときの記録。完了・課題の提出・苦手の解決を、最後の返事と同時に残す
+    （あとの /api/complete の通信が切れたり、その間にサーバーが再起動したりしても、記録が抜けないように）"""
+    conn.execute(
+        'INSERT INTO session_logs (user_id, subject, difficulty, session_id) VALUES (?, ?, ?, ?)',
+        (user_id, sess.get('subject', ''), sess.get('difficulty', ''), sess.get('conv_id'))
+    )
+    if sess.get('assignment_id'):
+        conn.execute(
+            "UPDATE assignments SET status = 'completed', completed_at = CURRENT_TIMESTAMP "
+            'WHERE id = ? AND student_id = ?',
+            (sess['assignment_id'], user_id)
+        )
+    # 復習セッションの完了 = Feynが納得した = ギャップ解消とみなす。
+    # 忘却曲線に沿って次の復習日を先送りしていく（1→3→7→14→30日）
+    if sess.get('gap_id'):
+        row = conn.execute(
+            'SELECT review_count FROM knowledge_gaps WHERE id = ? AND user_id = ?', (sess['gap_id'], user_id)
+        ).fetchone()
+        if row:
+            count    = row['review_count'] + 1
+            interval = core.REVIEW_INTERVALS[min(count - 1, len(core.REVIEW_INTERVALS) - 1)]
+            conn.execute(
+                "UPDATE knowledge_gaps SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, "
+                'review_count = ?, next_review = ? WHERE id = ? AND user_id = ?',
+                (count, str(core.today_jst() + timedelta(days=interval)), sess['gap_id'], user_id)
+            )
 
 
 @chat_bp.route('/api/chat', methods=['POST'])
@@ -245,6 +301,10 @@ def chat():
     data        = request.get_json()
     message     = data.get('message', '')
     session_key = data.get('session_key') or ''
+    # 発言の番号。送り直しのときは前と同じ番号が届く（更新前の画面は送ってこない）
+    message_id  = data.get('message_id')
+    if not isinstance(message_id, str) or not 0 < len(message_id) <= MESSAGE_ID_MAX_LENGTH:
+        message_id = None
 
     if not message:
         return jsonify({'error': 'メッセージが空です'}), 400
@@ -257,9 +317,22 @@ def chat():
         restored = core.restore_chat_session(session_key, session['user_id'], session.get('user_name', '先生'))
         if restored is None:
             return jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400
-        core.chat_sessions[session_key] = restored
+        core.chat_sessions.setdefault(session_key, restored)   # 同時に届いた送り直しと、同じ会話を使う
 
     sess = core.chat_sessions[session_key]
+    if not sess['lock'].acquire(timeout=SAME_CONVERSATION_WAIT):
+        return jsonify({'error': 'AIサーバーが混み合っています。'}), 503
+    try:
+        return _answer(sess, message, message_id)
+    finally:
+        sess['lock'].release()
+
+
+def _answer(sess, message, message_id):
+    """生徒の発言を1つAIに送り、返事を記録して返す"""
+    answered = _already_answered(sess, session['user_id'], message_id)
+    if answered:
+        return jsonify(answered)
     if sess.get('done'):
         return jsonify({'error': 'この会話はもう終わっています。新しい会話を始めてください。'}), 400
 
@@ -309,28 +382,24 @@ def chat():
     progress = 100 if is_done else sess['turns'] * 25
 
     # 「Feynが納得した」ことはサーバーだけが知っている。完了の記録はここで行い、
-    # /api/complete はこの印が付いた会話にだけ、課題の完了・苦手の解決・分析を行う。
+    # /api/complete はこの印が付いた会話にだけ、分析を行う。
     # chat_sessionsの後始末（pop）は/api/complete側で行う
-    if is_done:
-        sess['done'] = True
-
     with core.get_db() as conn:
         if is_done:
-            conn.execute(
-                'INSERT INTO session_logs (user_id, subject, difficulty, session_id) VALUES (?, ?, ?, ?)',
-                (session['user_id'], subject, difficulty, conv_id)
-            )
+            _record_finish(conn, sess, session['user_id'])
         conn.execute(
-            'INSERT INTO conversation_logs (user_id, subject, difficulty, role, message, session_date, session_id, unit) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            (session['user_id'], subject, difficulty, 'user', message, today, conv_id, unit)
+            'INSERT INTO conversation_logs (user_id, subject, difficulty, role, message, session_date, session_id, unit, '
+            'message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (session['user_id'], subject, difficulty, 'user', message, today, conv_id, unit, message_id)
         )
         conn.execute(
-            'INSERT INTO conversation_logs (user_id, subject, difficulty, role, message, session_date, session_id, unit) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            (session['user_id'], subject, difficulty, 'feyn', reply, today, conv_id, unit)
+            'INSERT INTO conversation_logs (user_id, subject, difficulty, role, message, session_date, session_id, unit, '
+            'message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (session['user_id'], subject, difficulty, 'feyn', reply, today, conv_id, unit, message_id)
         )
         conn.commit()
+    if is_done:
+        sess['done'] = True
 
     # 利用状況の計測（本文は記録せず、何往復目か・終わったかだけ）
     sess['user_turns'] = sess.get('user_turns', 0) + 1
@@ -423,38 +492,17 @@ def complete():
         if sess is not None:
             core.chat_sessions.setdefault(session_key, sess)  # 途中の会話は消さずに戻す
         return jsonify({'error': 'この会話はまだ終わっていません'}), 400
+    # 終わった会話にもう一度送られたときなど。同じ会話を2回分析すると、苦手や理解度が二重に付く
+    if sess.get('analyzed'):
+        return jsonify({'error': 'この会話の記録は、もう終わっています'}), 400
 
-    subject       = sess.get('subject', '')
-    difficulty    = sess.get('difficulty', '')
-    gap_id        = sess.get('gap_id')
-    assignment_id = sess.get('assignment_id')
-    conv_id       = sess.get('conv_id')
+    subject    = sess.get('subject', '')
+    difficulty = sess.get('difficulty', '')
+    conv_id    = sess.get('conv_id')
 
     today = core.today_jst_str()
     with core.get_db() as conn:
-        # 完了の記録（session_logs）は、Feynが納得した時点で /api/chat が書き込み済み
-        # 課題として出されていたセッションの完了を記録する
-        if assignment_id:
-            conn.execute(
-                "UPDATE assignments SET status = 'completed', completed_at = CURRENT_TIMESTAMP "
-                'WHERE id = ? AND student_id = ?',
-                (assignment_id, session['user_id'])
-            )
-        # 復習セッションの完了 = Feynが納得した = ギャップ解消とみなす。
-        # 忘却曲線に沿って次の復習日を先送りしていく（1→3→7→14→30日）
-        if gap_id:
-            row = conn.execute(
-                'SELECT review_count FROM knowledge_gaps WHERE id = ? AND user_id = ?',
-                (gap_id, session['user_id'])
-            ).fetchone()
-            if row:
-                count    = row['review_count'] + 1
-                interval = core.REVIEW_INTERVALS[min(count - 1, len(core.REVIEW_INTERVALS) - 1)]
-                conn.execute(
-                    "UPDATE knowledge_gaps SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, "
-                    'review_count = ?, next_review = ? WHERE id = ? AND user_id = ?',
-                    (count, str(core.today_jst() + timedelta(days=interval)), gap_id, session['user_id'])
-                )
+        # 完了・課題の提出・苦手の解決は、Feynが納得した時点で /api/chat が書き込み済み（_record_finish）
         if conv_id:
             rows = conn.execute(
                 'SELECT role, message FROM conversation_logs '

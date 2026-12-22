@@ -849,6 +849,16 @@ function putBackUnsent(text, bubbleEl) {
   fitTextarea();
 }
 
+// 送れなかった発言の番号。同じ会話で同じ文を送り直すときは同じ番号を付け、サーバーに「さっきの続き」と伝える
+// （サーバーには届いていて返事だけ届かなかったとき、二重に記録されず、その返事が返ってくる）
+let unsent = null;   // { conv, text, id }
+function messageIdFor(conv, text) {
+  if (!unsent || unsent.conv !== conv || unsent.text !== text) {
+    unsent = { conv, text, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` };
+  }
+  return unsent.id;
+}
+
 async function sendMessage() {
   // 聞き取り中なら止める（止めた後に届く認識結果で、送った文章が入力欄に戻らないようにする）
   if (micActive) stopVoiceInput();
@@ -877,7 +887,7 @@ async function sendMessage() {
     const response = await fetch('/api/chat', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ message: text, session_key: sent.session_key }),
+      body:    JSON.stringify({ message: text, session_key: sent.session_key, message_id: messageIdFor(conv, text) }),
     });
     const data = await response.json();
     thinkingEl.remove();
@@ -912,6 +922,7 @@ async function sendMessage() {
         addNotice(data.error, { error: true });
       }
     } else {
+      unsent = null;   // 届いたので、次に同じ文（「わからない」など）を送っても別の発言になる
       setXP(data.progress ?? 0);
       playXPSound();
       if (data.is_done) {

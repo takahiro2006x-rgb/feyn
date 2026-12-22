@@ -156,3 +156,24 @@ def test_school_and_purpose_are_remembered_and_only_current_choices_are_restored
     monkeypatch.setattr(core, 'ALLOW_MINORS', False)
     me = student_client.get('/api/me').get_json()
     assert (me['school_stage'], me['study_purpose']) == (None, None)
+
+
+@needs_node
+def test_resend_uses_the_same_number_and_new_messages_get_a_new_one():
+    out = _run("""
+      const ids = () => calls.filter(c => c[0] === '/api/chat').map(c => c[1].message_id);
+      reply = () => { throw new TypeError('Failed to fetch'); };
+      textarea.value = 'わからない'; await sendMessage(); await sendMessage();
+      reply = () => json(200, { reply: 'なんで？', progress: 25 });
+      await sendMessage();                                       // 送り直して届いた
+      textarea.value = 'わからない'; await sendMessage();        // 届いたあとの、同じ言葉の新しい発言
+      reply = () => { throw new TypeError('Failed to fetch'); };
+      textarea.value = 'A'; await sendMessage();
+      textarea.value = 'B'; await sendMessage();                 // 書き直したら、別の発言
+      textarea.value = 'B'; beginConversation(); sessionKey = '1_物理'; await sendMessage();   // 別の会話
+      out.ids = ids();
+    """)
+    ids = out['ids']
+    assert len(ids) == 7 and all(isinstance(i, str) and 0 < len(i) <= 64 for i in ids)
+    assert ids[0] == ids[1] == ids[2]
+    assert len(set(ids[2:])) == 5

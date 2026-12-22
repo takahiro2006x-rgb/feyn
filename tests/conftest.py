@@ -8,7 +8,8 @@
 - Gemini/Groq への実際のAPI呼び出しはせず、llm.create_chat をテスト用の偽チャットに置き換える。
 - gap_analyzer.analyze_session も同様にモックし、/api/complete がAPIを叩かないようにする。
 """
-from types import SimpleNamespace
+import importlib
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -44,6 +45,24 @@ class FakeChatSession:
 
     def get_history(self):
         return list(self.history)
+
+
+# core.py は窓口で、中身は役割ごとのファイルにある。テストは今までどおり core.○○ を差し替えればよいように、
+# 同じものを読み込んでいるファイルにも、差し替え（と、元に戻す操作）を届ける
+_CORE_PARTS = [importlib.import_module(name) for name in (
+    'settings', 'dates', 'db_schema', 'ai_clients', 'metrics', 'students_csv', 'lives', 'conversations', 'account_data')]
+
+
+class _CoreModule(ModuleType):
+    def __setattr__(self, name, value):
+        old = self.__dict__.get(name)
+        super().__setattr__(name, value)
+        for part in _CORE_PARTS:
+            if name in part.__dict__ and part.__dict__[name] is old:
+                setattr(part, name, value)
+
+
+core.__class__ = _CoreModule
 
 
 @pytest.fixture

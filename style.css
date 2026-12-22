@@ -430,7 +430,7 @@ a { color: inherit; }
 /* ===== 単元選択などの選択肢 ===== */
 .quick-replies { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; white-space: normal; }
 .quick-reply {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--rule);
   border-radius: var(--r-md);
@@ -796,7 +796,7 @@ a { color: inherit; }
 .math-quick-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .math-quick-row button {
   min-width: 44px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 12px;
   border: 1px solid var(--rule);
   border-radius: var(--r-md);
@@ -854,7 +854,7 @@ a { color: inherit; }
     overflow: visible;
     z-index: 50;
   }
-  .logo { padding: 0; margin: 0; border: none; }
+  .logo { min-height: 44px; padding: 0 8px; margin: 0 -8px; border: none; }   /* 見た目はそのままで、押せる範囲を44pxに */
   .logo-mark { width: 28px; height: 28px; }
   .logo-mark svg { width: 18px; height: 18px; }
   .logo-text, .sidebar .section-label { display: none; }
@@ -870,7 +870,7 @@ a { color: inherit; }
   .subject-list::-webkit-scrollbar { display: none; }
   .subject {
     flex-shrink: 0;
-    min-height: 36px;
+    min-height: 44px;
     padding: 4px 12px;
     border-radius: var(--r-pill);
     white-space: nowrap;
@@ -935,8 +935,9 @@ a { color: inherit; }
   .message.feyn .avatar svg { width: 18px; height: 18px; }
   .message.feyn .bubble, .message.user .bubble { padding: 8px 12px; font-size: 16px; }
 
-  .composer { padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
-  .help-row { margin-bottom: 4px; }
+  .composer { padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .help-row { margin-bottom: 0; }
+  .help-btn { min-height: 44px; }
   .input-area { gap: 4px; }
   /* 入力欄は、打った文に合わせて4行くらいまで伸び、それ以上は中でスクロール
      （field-sizing に対応していないブラウザは script.js の fitTextarea が高さを合わせる） */

@@ -240,7 +240,7 @@
     .browser { border: 1px solid #CBD7DF; border-radius: 10px; overflow: hidden; background: #FFFFFF; box-shadow: 0 16px 36px rgba(27, 42, 51, 0.14); }
     .browser-bar { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: #EEF2F5; border-bottom: 1px solid #D9E3EA; }
     .browser-bar i { width: 9px; height: 9px; border-radius: 50%; background: #CBD7DF; }
-    .browser-bar span { margin-left: 10px; font-size: 11px; font-weight: 700; color: #4A5A66; }
+    .browser-bar span { margin-left: 10px; font-size: 12px; font-weight: 700; color: #4A5A66; }
     .browser img { display: block; width: 100%; height: auto; }
 
     /* ===== 復習（線でつないだ印） ===== */
@@ -468,9 +468,10 @@
       .curve-svg.sp, .curve-notes-sp { display: block; }
       .y100 { top: 9.1%; }
       .y50 { top: 48.5%; }
-      .y-tick { font-size: 10px; }
+      .y-tick { font-size: 12px; }
       .curve-note { font-size: 12px; }
-      .day { font-size: 10.5px; }
+      .day { font-size: 12px; }
+      @media (max-width: 340px) { .day { letter-spacing: -0.08em; } }   /* 1日後と3日後が重ならないように */
       /* 料金はプランごとに縦に並べる */
       .plans { grid-template-columns: minmax(0, 1fr); gap: 30px; }
       .plan { padding: 22px 18px 10px; }

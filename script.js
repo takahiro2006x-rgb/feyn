@@ -1347,11 +1347,16 @@ teacherInput.addEventListener('input', () => {
   nameTimer = setTimeout(async () => {
     const name = teacherInput.value.trim();
     if (!name) return;
-    await fetch('/api/update-name', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ name }),
-    });
+    try {
+      const res = await fetch('/api/update-name', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ name }),
+      });
+      if (!res.ok) throw new Error('update-name');
+    } catch (e) {
+      addNotice('ニックネームを保存できませんでした。もう一度入力してください。');
+    }
   }, 800);
 });
 
@@ -1372,14 +1377,22 @@ document.getElementById('sqSave').addEventListener('click', async () => {
   if (!question) { errEl.textContent = '質問を選んでください'; return; }
   if (!answer)   { errEl.textContent = '答えを入力してください'; return; }
 
-  const res  = await fetch('/api/set-security-question', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ security_question: question, security_answer: answer }),
-  });
-  const data = await res.json();
-  if (!res.ok) { errEl.textContent = data.error; return; }
-  securityModal.style.display = 'none';
-  document.getElementById('securityBtn').style.display = 'none';
+  const saveBtn = document.getElementById('sqSave');
+  saveBtn.disabled = true;
+  try {
+    const res  = await fetch('/api/set-security-question', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ security_question: question, security_answer: answer }),
+    });
+    const data = await res.json();
+    if (!res.ok) { errEl.textContent = data.error || '保存できませんでした'; return; }
+    securityModal.style.display = 'none';
+    document.getElementById('securityBtn').style.display = 'none';
+  } catch (e) {
+    errEl.textContent = '通信に失敗しました。もう一度お試しください';
+  } finally {
+    saveBtn.disabled = false;
+  }
 });
 
 
@@ -1391,7 +1404,14 @@ document.getElementById('mypageBtn').addEventListener('click', () => {
 
 // ===== ログアウト =====
 document.getElementById('logoutBtn').addEventListener('click', async () => {
-  await fetch('/api/logout', { method: 'POST' });
+  try {
+    const res = await fetch('/api/logout', { method: 'POST' });
+    if (!res.ok) throw new Error('logout');
+  } catch (e) {
+    // 黙って止まると、ログアウトできたと思って席を離れてしまう（共用のPCで困る）
+    alert('通信に失敗しました。まだログアウトできていません。もう一度お試しください。');
+    return;
+  }
   window.location.href = '/login';
 });
 

@@ -58,6 +58,7 @@
     .header-right { display: flex; align-items: center; gap: 12px; }
 
     .btn {
+      display: inline-flex; align-items: center; justify-content: center;
       padding: 8px 16px;
       border-radius: var(--r-md);
       border: 1px solid var(--rule);
@@ -69,7 +70,6 @@
       cursor: pointer;
       transition: all 0.15s;
       text-decoration: none;
-      display: inline-block;
       white-space: nowrap;
     }
     .btn:hover { border-color: var(--ink); color: var(--ink); }
@@ -165,12 +165,12 @@
       border-radius: var(--r-pill); border: 2px solid; white-space: nowrap;
     }
     .type-misconception        { color: var(--red);    border-color: var(--red); }
-    .type-vague                { color: var(--meter); border-color: var(--meter); }
+    .type-vague                { color: var(--ink);   border-color: var(--meter); }
     .type-missing_prerequisite { color: var(--ink);   border-color: var(--ink); }
 
     .status-badge {
       font-size: 12px; font-weight: 800; padding: 4px 10px;
-      border-radius: var(--r-pill); background: var(--red); color: var(--on-red); white-space: nowrap;
+      border-radius: var(--r-pill); background: var(--paper-2); color: var(--ink); white-space: nowrap;
     }
 
     .gap-desc { font-size: 14px; font-weight: 700; line-height: 1.7; }
@@ -257,7 +257,7 @@
     @media (max-width: 600px) {
       .header { padding: 0 16px; }
       .tab-bar { padding: 12px 16px 0; }
-      .tab-btn { font-size: 12px; padding: 8px 12px; }
+      .tab-btn { min-height: 44px; font-size: 12px; padding: 8px 12px; }
       .container { padding: 16px; }
       .progress-row { flex-wrap: wrap; }
       .msg { max-width: 100%; }
@@ -270,11 +270,12 @@
     @media (max-width: 600px) {
       .header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
       .header-divider, .logo-text, .header-user { display: none; }
+      .header-logo { min-height: 44px; padding: 0 8px; margin: 0 -8px; }
       .header-title, .header-titles { flex: 1; min-width: 0; }
       .header-title { font-size: 16px; }
       .header-email { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .header-right { width: 100%; display: flex; gap: 4px; }
-      .header-right .btn { flex: 1; min-height: 40px; padding: 4px 8px; white-space: nowrap; font-size: 14px; }
+      .header-right .btn { flex: 1; min-height: 44px; padding: 4px 8px; white-space: nowrap; font-size: 14px; }
     }
   </style>
   <link rel="icon" href="/icons/icon-192.png">

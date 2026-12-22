@@ -71,6 +71,7 @@
     }
 
     .btn {
+      display: inline-flex; align-items: center; justify-content: center;
       padding: 8px 16px;
       border-radius: var(--r-md);
       border: 1px solid var(--rule);
@@ -82,7 +83,6 @@
       cursor: pointer;
       transition: all 0.15s;
       text-decoration: none;
-      display: inline-block;
     }
 
     .btn:hover { border-color: var(--ink); color: var(--ink); }
@@ -183,7 +183,7 @@
     }
 
     th {
-      padding: 14px 16px;
+      padding: 14px 8px;
       font-size: 12px;
       font-weight: 700;
       color: var(--ink-soft);
@@ -202,7 +202,7 @@
     tbody tr:hover { background: var(--paper-2); }
 
     td {
-      padding: 16px;
+      padding: 16px 8px;
       font-size: 14px;
       font-weight: 700;
       text-align: center;
@@ -233,6 +233,7 @@
       display: inline-block;
       min-width: 32px;
       padding: 4px 8px;
+      white-space: nowrap;   /* 「1回」が2行に折れないように */
       border-radius: var(--r-pill);
       font-size: 14px;
       font-weight: 800;
@@ -246,9 +247,8 @@
     .count-badge.lv3 { background: var(--brand); color: var(--on-brand); border-color: transparent; }
 
     .count-badge.total {
-      background: var(--red); color: var(--on-red);
-      border-color: var(--red-dark);
-      box-shadow: var(--shadow-press);
+      background: var(--paper); color: var(--ink);
+      border-color: var(--ink);
     }
 
     .plan-tag {
@@ -272,6 +272,7 @@
     th.sort-desc::after { content: ' ▼'; color: var(--ink); }
 
     .td-date {
+      white-space: nowrap;
       font-size: 12px;
       font-weight: 700;
       color: var(--ink-soft);
@@ -356,7 +357,9 @@
       white-space: nowrap;
     }
     .assign-btn:hover { border-color: var(--ink); color: var(--ink); }
-    .csv-btn { text-decoration: none; display: inline-block; }
+    .csv-btn { text-decoration: none; }
+    .reset-pass-btn, .detail-btn, .assign-btn { display: inline-flex; align-items: center; justify-content: center; }
+    .assign-btn[hidden] { display: none; }
 
     .modal select {
       width: 100%; padding: 10px 12px;
@@ -467,6 +470,8 @@
       .header-title { flex-basis: auto; }
       .container { padding: 16px; }
       th, td { padding: 10px 8px; font-size: 12px; }
+      .reset-pass-btn, .detail-btn, .assign-btn { min-height: 44px; padding: 4px 12px; }   /* 指で押せる高さ */
+      .header-logo { min-height: 44px; padding: 0 8px; margin: 0 -8px; }
     }
     .modal-cancel { background: var(--paper) !important; color: var(--ink) !important; border: 1px solid var(--rule) !important; box-shadow: none !important; }
     .header-logo { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); }
@@ -480,7 +485,7 @@
       .header-title, .header-titles { flex: 1; min-width: 0; }
       .header-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
       .header-right { width: 100%; display: flex; gap: 4px; }
-      .header-right .btn { flex: 1; min-height: 40px; padding: 4px 8px; white-space: nowrap; font-size: 14px; }
+      .header-right .btn { flex: 1; min-height: 44px; padding: 4px 8px; white-space: nowrap; font-size: 14px; }
       /* 生徒一覧の上のボタンの列（CSV・課題を出す）は折り返す（画面の横にはみ出さないように） */
       .section-header { flex-wrap: wrap; gap: 8px; }
       .section-header > div { flex-wrap: wrap; }
@@ -1063,9 +1068,8 @@
     }
 
     // ===== つまずきマップ =====
-    // 割合が高いほど濃い色にする（多くの生徒がつまずいているテーマが一目で分かるように）
+    // 4人に1人以上がつまずいているテーマは黄色にする（多さは棒の長さと数字で分かる。赤は使わない: docs/DESIGN.md）
     function stumbleColor(rate) {
-      if (rate >= 50) return 'var(--red)';
       if (rate >= 25) return 'var(--meter)';
       return 'var(--ink-soft)';
     }
@@ -1137,14 +1141,18 @@
         await loadDashboard();
         loadUsage();
       } catch (e) {
-        document.getElementById('tableWrap').innerHTML = `
-          <div class="empty-state">
-            <div class="empty-emoji"></div>
-            <div class="empty-title">読み込みに失敗しました</div>
-            <div class="empty-desc">ページを再読み込みしてください</div>
-          </div>
-        `;
+        showLoadError();
       }
+    }
+
+    function showLoadError() {
+      document.getElementById('tableWrap').innerHTML = `
+        <div class="empty-state">
+          <div class="empty-emoji"></div>
+          <div class="empty-title">読み込みに失敗しました</div>
+          <div class="empty-desc">ページを再読み込みしてください</div>
+        </div>
+      `;
     }
 
 
@@ -1189,7 +1197,8 @@
         bar.hidden = false;
         document.getElementById('scopeSelect').addEventListener('change', (e) => {
           scopeSchool = e.target.value;
-          loadDashboard();
+          // 読めなかったのに前の組織の生徒が残ると、選んだ組織の生徒と取り違える
+          loadDashboard().catch(showLoadError);
         });
         return;
       }
@@ -1498,18 +1507,28 @@
 
       document.getElementById('assignConfirm').addEventListener('click', async () => {
         const btn = document.getElementById('assignConfirm');
+        const errorEl = document.getElementById('assignError');
+        errorEl.textContent = '';
         btn.disabled = true;
-        const res = await fetch('/api/dashboard/assignments', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            student_ids: students.map(s => parseInt(s.id)),
-            subject: subjectSelect.value,
-            unit: unitSelect.value,
-          }),
-        });
-        const data = await res.json();
+        let res, data;
+        try {
+          res = await fetch('/api/dashboard/assignments', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              student_ids: students.map(s => parseInt(s.id)),
+              subject: subjectSelect.value,
+              unit: unitSelect.value,
+            }),
+          });
+          data = await res.json();
+        } catch (e) {
+          // 届いたあとに切れた場合もあるので、二重に出さないよう先に確かめてもらう
+          errorEl.textContent = '通信に失敗しました。生徒の詳細の「課題」で、出せているか確かめてからもう一度お試しください';
+          btn.disabled = false;
+          return;
+        }
         if (!res.ok) {
-          document.getElementById('assignError').textContent = data.error || 'エラーが発生しました';
+          errorEl.textContent = data.error || 'エラーが発生しました';
           btn.disabled = false;
           return;
         }
@@ -1545,14 +1564,24 @@
       document.getElementById('modalCancel').addEventListener('click', () => overlay.remove());
 
       document.getElementById('modalConfirm').addEventListener('click', async () => {
-        document.getElementById('modalConfirm').disabled = true;
-        document.getElementById('modalConfirm').textContent = '処理中...';
+        const confirmBtn = document.getElementById('modalConfirm');
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = '処理中...';
 
-        const res  = await fetch('/api/dashboard/reset-password', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ student_id: parseInt(studentId) }),
-        });
-        const data = await res.json();
+        let res, data;
+        try {
+          res  = await fetch('/api/dashboard/reset-password', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_id: parseInt(studentId) }),
+          });
+          data = await res.json();
+        } catch (e) {
+          // サーバーではリセット済みかもしれない。もう一度押せば、新しい仮パスワードが出る
+          document.getElementById('modalDesc').textContent = '通信に失敗しました。前のパスワードが使えなくなっていることがあります。もう一度「リセットする」を押して、仮パスワードを受け取ってください。';
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'リセットする';
+          return;
+        }
 
         if (!res.ok) {
           document.getElementById('modalDesc').textContent = data.error || 'エラーが発生しました';
@@ -1572,7 +1601,14 @@
     }
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
-      await fetch('/api/logout', { method: 'POST' });
+      try {
+        const res = await fetch('/api/logout', { method: 'POST' });
+        if (!res.ok) throw new Error('logout');
+      } catch (e) {
+        // 黙って止まると、ログアウトできたと思って席を離れてしまう（共用のPCで困る）
+        alert('通信に失敗しました。まだログアウトできていません。もう一度お試しください。');
+        return;
+      }
       window.location.href = '/login';
     });
 

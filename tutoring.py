@@ -65,6 +65,13 @@ SAFETY_RULES = """【安全のルール（相手は中学生・高校生のこ�
 SOCRATIC_RULES = SOCRATIC_RULES + '\n' + SAFETY_RULES
 
 
+# 新しい会話で選べる「試験の種類」（index.html の選択肢と同じ並び）。これ以外は AI への指示に入れない
+DIFFICULTIES = ('大学受験', '高校受験', '定期テスト', '大学試験')
+# 選択肢から外したもの。今までの会話の記録には残っていて、学習のきろく・先生の画面にはそのまま表示する
+#   中学受験: 2026-12-11 に外した（小学生向けのため。docs/proposal-school-stage.md）
+RETIRED_DIFFICULTIES = ('中学受験',)
+
+
 def build_instruction(subject, difficulty, teacher_name, unit=None):
     """通常モード: Feynが疑問をぶつけ、学生の説明の穴を突く
 

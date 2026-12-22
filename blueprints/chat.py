@@ -34,7 +34,7 @@ def start():
 
     data          = request.get_json() or {}
     subject       = data.get('subject', '物理')
-    difficulty    = data.get('difficulty', '大学受験')
+    difficulty    = data.get('difficulty') or '大学受験'
     teacher_name  = data.get('teacher_name', session.get('user_name', '先生'))
     unit          = (data.get('unit') or '').strip() or None
     gap_id        = data.get('gap_id')
@@ -42,6 +42,10 @@ def start():
     photo_b64     = data.get('photo')
     photo_mime    = data.get('photo_mime', 'image/jpeg')
     raw_topic     = data.get('topic')
+
+    # 試験の種類は AI への指示に入るので、選択肢にあるものだけを受け付ける（外した「中学受験」も、新しい会話では選べない）
+    if difficulty not in tutoring.DIFFICULTIES:
+        return jsonify({'error': 'その試験の種類は選べません。画面を読み込み直して、選び直してください。'}), 400
 
     # テーマ指定モード: 生徒が「説明したいこと」を自分で入力して始める（写真・復習・課題とは同時に使わない）
     topic = None

@@ -430,7 +430,7 @@ a { color: inherit; }
 /* ===== 単元選択などの選択肢 ===== */
 .quick-replies { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; white-space: normal; }
 .quick-reply {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--rule);
   border-radius: var(--r-md);
@@ -796,7 +796,7 @@ a { color: inherit; }
 .math-quick-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .math-quick-row button {
   min-width: 44px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 12px;
   border: 1px solid var(--rule);
   border-radius: var(--r-md);
@@ -828,9 +828,15 @@ a { color: inherit; }
 
 /* ===== スマホ ===== */
 @media (max-width: 768px) {
-  /* モバイルブラウザのアドレスバーで下部が隠れないよう dvh を使う */
+  /* ページ全体はスクロールさせない（スクロールするのは会話の欄の中だけ）。
+     iPhone の Safari がキーボードを出すときにページを上にずらすと、画面がずれて空白が残るため */
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  /* 見えている範囲（index.html の setAppHeight が測る --app-top・--app-height）にぴったり重ねる */
   body { height: 100dvh; height: var(--app-height, 100dvh); }
   .app {
+    position: fixed;
+    left: 0; right: 0;
+    top: var(--app-top, 0px);
     flex-direction: column;
     height: 100dvh;
     height: var(--app-height, 100dvh);
@@ -848,7 +854,7 @@ a { color: inherit; }
     overflow: visible;
     z-index: 50;
   }
-  .logo { padding: 0; margin: 0; border: none; }
+  .logo { min-height: 44px; padding: 0 8px; margin: 0 -8px; border: none; }   /* 見た目はそのままで、押せる範囲を44pxに */
   .logo-mark { width: 28px; height: 28px; }
   .logo-mark svg { width: 18px; height: 18px; }
   .logo-text, .sidebar .section-label { display: none; }
@@ -864,7 +870,7 @@ a { color: inherit; }
   .subject-list::-webkit-scrollbar { display: none; }
   .subject {
     flex-shrink: 0;
-    min-height: 36px;
+    min-height: 44px;
     padding: 4px 12px;
     border-radius: var(--r-pill);
     white-space: nowrap;
@@ -929,15 +935,28 @@ a { color: inherit; }
   .message.feyn .avatar svg { width: 18px; height: 18px; }
   .message.feyn .bubble, .message.user .bubble { padding: 8px 12px; font-size: 16px; }
 
-  .composer { padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
-  .help-row { margin-bottom: 4px; }
+  .composer { padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .help-row { margin-bottom: 0; }
+  .help-btn { min-height: 44px; }
   .input-area { gap: 4px; }
-  .input-area textarea { height: 48px; padding: 12px; }
-  @supports (field-sizing: content) { .input-area textarea { height: auto; max-height: 128px; } }
+  /* 入力欄は、打った文に合わせて4行くらいまで伸び、それ以上は中でスクロール
+     （field-sizing に対応していないブラウザは script.js の fitTextarea が高さを合わせる） */
+  .input-area textarea { height: 48px; max-height: 128px; padding: 12px; overflow-y: auto; }
+  @supports (field-sizing: content) { .input-area textarea { height: auto; } }
   .icon-btn { width: 44px; height: 48px; }
   .send-btn { padding: 0 12px; }
   .send-label { display: none; }   /* 狭い画面ではアイコンだけ（aria-label="送信" あり） */
   .math-modal { padding: 16px; }
+
+  /* ===== キーボードが出ている間だけ、画面を詰める（html.kb-open は index.html の setAppHeight が付ける） =====
+     上の段（ロゴ・科目・メニュー）と「ヒント・答えを見る・FeynはAIです」の段を隠し、
+     Feyn と納得度の段・会話・入力欄だけにする（Feyn と納得度の段は残す。2026-12-22）。キーボードを閉じると元に戻る（「FeynはAIです」も、閉じているときはいつも見える） */
+  .kb-open .sidebar,
+  .kb-open .help-row { display: none; }
+  .kb-open .messages { padding-top: 8px; padding-bottom: 12px; }
+  .kb-open .composer { padding: 4px 8px; }   /* キーボードがホームバーを覆うので、下の安全域は要らない */
+  .kb-open .input-area textarea { max-height: 112px; }
+  .kb-open .icon-btn { width: 44px; height: 44px; }   /* √・マイクは小さく（44px は守る）。送信（決定）は 48px のまま */
 }
 
 /* ===== 返事が遅いときの案内（サーバーの起動待ち） ===== */

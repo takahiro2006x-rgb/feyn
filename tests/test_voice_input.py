@@ -36,6 +36,7 @@ const store = {};
 const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
 function addMessage(role, text) { log.push(text); }
 function addNotice(text) { log.push(text); }   // お知らせ（音声入力の案内・エラー）
+function fitTextarea() {}                        // 入力欄の高さ合わせ（ここでは何もしない）
 let lastRec = null;
 class FakeRec {
   constructor() { lastRec = this; this.stopped = false; }

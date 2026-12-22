@@ -152,20 +152,20 @@
 
     <!-- メールアドレス -->
     <div class="field" id="emailField">
-      <label>メールアドレス</label>
+      <label for="emailInput">メールアドレス</label>
       <input type="email" id="emailInput" placeholder="example@email.com" autocomplete="email">
       <p class="field-hint" id="testerHint" style="display:none">テスターの方は、案内された形式（例: name@feyn.test）で登録してください</p>
     </div>
 
     <!-- ニックネーム（新規登録のみ） -->
     <div class="field" id="nameField" style="display:none">
-      <label>ニックネーム（Feynが呼ぶ名前）</label>
+      <label for="nameInput">ニックネーム（Feynが呼ぶ名前）</label>
       <input type="text" id="nameInput" placeholder="例: たろう" maxlength="20" autocomplete="nickname">
     </div>
 
     <!-- パスワード（ログイン・新規登録） -->
     <div class="field" id="passwordField">
-      <label>パスワード</label>
+      <label for="passwordInput">パスワード</label>
       <div class="pass-wrap">
         <input type="password" id="passwordInput" placeholder="8文字以上" autocomplete="current-password">
         <button type="button" class="eye-btn" id="eyeBtn" aria-label="パスワードを表示する"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -202,7 +202,7 @@
 
     <!-- 秘密の質問（新規登録のみ） -->
     <div class="field" id="securityQuestionField" style="display:none">
-      <label>秘密の質問</label>
+      <label for="securityQuestionSelect">秘密の質問</label>
       <select id="securityQuestionSelect">
         <option value="">-- 選んでください --</option>
         <option>小学校の名前は？</option>
@@ -215,7 +215,7 @@
 
     <!-- 秘密の質問の答え（新規登録のみ） -->
     <div class="field" id="securityAnswerField" style="display:none">
-      <label>答え</label>
+      <label for="securityAnswerInput">答え</label>
       <input type="text" id="securityAnswerInput" placeholder="パスワードリセット時に使います" autocomplete="off">
     </div>
 
@@ -227,13 +227,13 @@
 
     <!-- 答え入力（パスワードリセット step2） -->
     <div class="field" id="forgotAnswerField" style="display:none">
-      <label>答え</label>
+      <label for="forgotAnswerInput">答え</label>
       <input type="text" id="forgotAnswerInput" placeholder="登録時の答えを入力" autocomplete="off">
     </div>
 
     <!-- 新しいパスワード（パスワードリセット step2） -->
     <div class="field" id="newPasswordField" style="display:none">
-      <label>新しいパスワード</label>
+      <label for="newPasswordInput">新しいパスワード</label>
       <input type="password" id="newPasswordInput" placeholder="8文字以上" autocomplete="new-password">
     </div>
 
@@ -448,6 +448,9 @@
         else if (mode === 'signup')  await doSignup();
         else if (mode === 'forgot1') await doForgot1();
         else if (mode === 'forgot2') await doForgot2();
+      } catch (e) {
+        // 通信が切れた・サーバーが返事を返せなかったとき。何も出ないと、押せていないように見える
+        els.errorMsg.textContent = '通信に失敗しました。電波を確かめて、もう一度お試しください';
       } finally {
         els.submitBtn.disabled = false;
       }

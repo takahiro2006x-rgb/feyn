@@ -68,6 +68,24 @@ let currentSubject = '物理';
 let reviewGapId    = null;  // 苦手ノートからの復習セッション中はギャップIDが入る
 let assignmentId   = null;  // 先生からの課題セッション中は課題IDが入る
 
+// ===== 会話の番号 =====
+// AIの返事を待つ間に、科目を切り替えたり新しい会話を始めたりできる。待ち始めたときの番号と今の番号が
+// 違えば「前の会話の返事」なので、今の画面には出さない。
+// （sessionKey は「ユーザー＋科目」で決まり、同じ科目でやり直すと同じ値になるので、見分けるのには使えない）
+let conversationId = 0;
+
+// 画面を新しい会話（または単元選び）に切り替える。前の会話の返事を待っていても、すぐ操作できるようにする
+function beginConversation() {
+  conversationId += 1;
+  sessionKey    = null;
+  startInFlight = false;
+  isBusy        = false;
+  sendBtn.disabled = false;
+  resetXP();
+  setExpression('normal');
+  return conversationId;
+}
+
 const SUBJECT_COLORS = {
   '物理': { color: '#3B82F6', dark: '#1D4ED8' },
   '数学': { color: '#8B5CF6', dark: '#6D28D9' },
@@ -148,6 +166,18 @@ function updateCharPanel(subject) {
   applySubjectColor(subject);
   updateStatsDisplay();
 }
+
+
+// ===== 試験の種類を、この端末に覚えておく（開き直しても「大学受験」に戻らないように） =====
+const DIFFICULTY_KEY = 'feynDifficulty';
+try {
+  const saved = localStorage.getItem(DIFFICULTY_KEY);
+  // 選択肢から外したもの（中学受験など）が残っていても、今ある選択肢だけを使う
+  if ([...diffSelect.options].some(o => o.value === saved)) diffSelect.value = saved;
+} catch (e) { /* 保存できない環境では、いつもの「大学受験」から始める */ }
+diffSelect.addEventListener('change', () => {
+  try { localStorage.setItem(DIFFICULTY_KEY, diffSelect.value); } catch (e) { /* 次に開いたとき選び直すだけ */ }
+});
 
 
 // ===== 設定値を読む =====
@@ -442,11 +472,9 @@ function renderPicker(promptText, buttons, { clear = true } = {}) {
 
 // ===== 先生からの課題を受け取る画面 =====
 function showAssignmentPicker(assignments) {
-  sessionKey = null;
+  beginConversation();
   hintBtn.disabled   = true;
   revealBtn.disabled = true;
-  resetXP();
-  setExpression('normal');
 
   const buttons = assignments.map(a => ({
     label: `${a.subject}${a.unit ? '・' + a.unit : '（おまかせ）'}`,
@@ -469,12 +497,10 @@ function showAssignmentPicker(assignments) {
 }
 
 function showUnitPicker(subject) {
-  sessionKey = null;
+  beginConversation();
   assignmentId = null;
   hintBtn.disabled   = true;
   revealBtn.disabled = true;
-  resetXP();
-  setExpression('normal');
 
   const categories = Object.keys(UNIT_CURRICULUM[subject] || {});
   const buttons = [
@@ -546,6 +572,7 @@ function showTopicInput(subject) {
 async function startSession(unit, { topic = null } = {}) {
   // すでに /api/start が実行中なら無視する（無駄なGemini呼び出しを防ぐ）
   if (startInFlight) return;
+  const conv = beginConversation();
   startInFlight = true;
 
   if (startAbortCtrl) startAbortCtrl.abort();
@@ -553,9 +580,6 @@ async function startSession(unit, { topic = null } = {}) {
   const signal = startAbortCtrl.signal;
 
   messagesEl.innerHTML = '';
-  sessionKey = null;
-  resetXP();
-  setExpression('normal');
   if (topic) addMessage('user', `「${topic}」を説明したい`);
 
   const thinkingEl = addThinking();
@@ -573,6 +597,7 @@ async function startSession(unit, { topic = null } = {}) {
     const data = await response.json();
     thinkingEl.remove();
     refreshLives();
+    if (conv !== conversationId) return;   // 待つ間に別の会話へ移った（始めた会話は「学習のきろく」に残る）
     if (data.error) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
       else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
@@ -585,14 +610,14 @@ async function startSession(unit, { topic = null } = {}) {
     revealBtn.disabled = false;
     addMessage('feyn', data.reply);
   } catch (e) {
-    if (e.name !== 'AbortError') {
+    if (e.name !== 'AbortError' && conv === conversationId) {
       thinkingEl.remove();
       addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
     } else {
       thinkingEl.remove();
     }
   } finally {
-    startInFlight = false;
+    if (conv === conversationId) startInFlight = false;
   }
 }
 
@@ -648,6 +673,7 @@ function addImageMessage(dataUrl) {
 
 async function startSessionWithPhoto(base64, mimeType, dataUrl) {
   if (startInFlight) return;
+  const conv = beginConversation();
   startInFlight = true;
 
   if (startAbortCtrl) startAbortCtrl.abort();
@@ -655,9 +681,6 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
   const signal = startAbortCtrl.signal;
 
   messagesEl.innerHTML = '';
-  sessionKey = null;
-  resetXP();
-  setExpression('normal');
   addImageMessage(dataUrl);
 
   const thinkingEl = addThinking();
@@ -675,6 +698,7 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
     const data = await response.json();
     thinkingEl.remove();
     refreshLives();
+    if (conv !== conversationId) return;   // 待つ間に別の会話へ移った（始めた会話は「学習のきろく」に残る）
     if (data.error) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
       else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
@@ -687,14 +711,14 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
     revealBtn.disabled = false;
     addMessage('feyn', data.reply);
   } catch (e) {
-    if (e.name !== 'AbortError') {
+    if (e.name !== 'AbortError' && conv === conversationId) {
       thinkingEl.remove();
       addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
     } else {
       thinkingEl.remove();
     }
   } finally {
-    startInFlight = false;
+    if (conv === conversationId) startInFlight = false;
   }
 }
 
@@ -702,12 +726,10 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
 // ===== 中断した学習を続きから再開する（学習のきろくから） =====
 async function resumeSession(subject, dateStr, sessionId) {
   if (startInFlight) return;
+  const conv = beginConversation();
   startInFlight = true;
 
   messagesEl.innerHTML = '';
-  sessionKey = null;
-  resetXP();
-  setExpression('normal');
 
   const thinkingEl = addThinking();
 
@@ -719,6 +741,7 @@ async function resumeSession(subject, dateStr, sessionId) {
     });
     const data = await response.json();
     thinkingEl.remove();
+    if (conv !== conversationId) return;
     if (data.error) { addNotice(data.error, { error: true }); return; }
 
     sessionKey = data.session_key;
@@ -730,9 +753,10 @@ async function resumeSession(subject, dateStr, sessionId) {
     history.replaceState(null, '', '/');
   } catch (e) {
     thinkingEl.remove();
+    if (conv !== conversationId) return;
     addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
   } finally {
-    startInFlight = false;
+    if (conv === conversationId) startInFlight = false;
   }
 }
 
@@ -856,120 +880,163 @@ function addResultReopenButton(result) {
 
 
 // ===== メッセージ送信 =====
+// 送れなかった文は、打ち直さなくて済むように入力欄へ戻す（待つ間に次の文を打っていたら、その前に足す）
+function putBackUnsent(text, bubbleEl) {
+  bubbleEl.remove();
+  textarea.value = textarea.value.trim() ? `${text}\n${textarea.value}` : text;
+  fitTextarea();
+}
+
 async function sendMessage() {
   // 聞き取り中なら止める（止めた後に届く認識結果で、送った文章が入力欄に戻らないようにする）
   if (micActive) stopVoiceInput();
   const text = textarea.value.trim();
   if (!text || isBusy || !sessionKey) return;
 
+  // 返事を待つ間に科目や会話が変わってもよいように、送ったときの値を覚えておく
+  const conv = conversationId;
+  const sent = {
+    subject: currentSubject, difficulty: diffSelect.value,
+    gap_id: reviewGapId, assignment_id: assignmentId,
+    session_key: sessionKey,
+  };
+
   isBusy = true;
   sendBtn.disabled = true;
   setExpression('thinking');
 
-  addMessage('user', text);
+  const userEl = addMessage('user', text);
   textarea.value = '';
+  fitTextarea();
 
   const thinkingEl = addThinking();
 
-  const response = await fetch('/api/chat', {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ message: text, session_key: sessionKey }),
-  });
+  try {
+    const response = await fetch('/api/chat', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ message: text, session_key: sent.session_key }),
+    });
+    const data = await response.json();
+    thinkingEl.remove();
 
-  const data = await response.json();
-  thinkingEl.remove();
-
-  if (response.status === 429) {
-    setExpression('normal');
-    addMessage('feyn', '本日のAPI利用上限に達しました。明日また試してみてね！');
-  } else if (response.status === 503) {
-    setExpression('normal');
-    addMessage('feyn', 'ごめん、今AIサーバーが混み合ってる。少し待ってからもう一回送ってみて！');
-  } else if (data.error) {
-    setExpression('normal');
-    if (data.error.includes('セッションが見つかりません')) {
-      addNotice('しばらく時間がたっていたので、会話を読み込み直しています…');
-      startSession();
-    } else {
-      addNotice(data.error, { error: true });
+    // 待つ間に別の会話へ移っていたら、返事は今の画面に出さない（会話は「学習のきろく」に残っている）。
+    // Feynが納得して終わっていたときの完了の処理だけは、抜けないように行う
+    if (conv !== conversationId) {
+      if (data.is_done) completeSession(sent, conv);
+      return;
     }
-  } else {
-    setXP(data.progress ?? 0);
-    playXPSound();
 
-    if (data.is_done) {
-      setExpression('happy');
+    setExpression('normal');
+    if (response.status === 429) {
+      putBackUnsent(text, userEl);
+      addMessage('feyn', '本日のAPI利用上限に達しました。明日また試してみてね！');
+    } else if (response.status === 503) {
+      putBackUnsent(text, userEl);
+      addMessage('feyn', 'ごめん、今AIサーバーが混み合ってる。少し待ってからもう一回送ってみて！');
+    } else if (data.error && data.error.includes('もう終わっています')) {
+      // Feynが納得した返事が、通信切れで届いていなかったとき。完了の処理が抜けないように、ここで行う
+      setXP(100);
       hintBtn.disabled   = true;
       revealBtn.disabled = true;
-      addMessage('feyn', data.reply);
-      setTimeout(() => {
-        launchConfetti();
-        playCompleteSound();
-      }, 400);
-      // 結果画面は紙吹雪を少し見せてから出す。科目は返事を待つ間に切り替えられても困らないよう、今の値を覚えておく
-      const doneAt = Date.now();
-      const completedSubjectAtDone = currentSubject;
-      fetch('/api/complete', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({
-          subject: currentSubject, difficulty: diffSelect.value,
-          gap_id: reviewGapId, assignment_id: assignmentId,
-          session_key: sessionKey,
-        }),
-      }).then(async (res) => {
-        const completedSubject = completedSubjectAtDone;
-        const wasReview     = !!reviewGapId;
-        const wasAssignment = !!assignmentId;
-        reviewGapId  = null;
-        assignmentId = null;
-        history.replaceState(null, '', '/');
-
-        // ギャップ分析の結果を「今日の気づき」として表示
-        const c = await res.json().catch(() => ({}));
-        if (wasReview) {
-          addMessage('feyn', 'この苦手は<strong>解決済み</strong>にしたよ！ <a href="/mypage?tab=gaps">苦手ノートを見る</a>', { raw: true });
-        }
-        if (wasAssignment) {
-          addMessage('feyn', '先生からの<strong>課題</strong>を終えたよ！お疲れさま！', { raw: true });
-        }
-        if (c.analysis && c.analysis.gaps && c.analysis.gaps.length > 0) {
-          const items = c.analysis.gaps.map(g => `・${escText(g.description)}`).join('<br>');
-          addMessage('feyn',
-            `<strong>今日の気づき</strong>（テーマ: ${escText(c.analysis.topic)}）<br>${items}<br>` +
-            `<a href="/mypage?tab=gaps">苦手ノートに記録したよ。あとで復習しよう！</a>`,
-            { raw: true });
-        }
-
-        // 結果画面（理解度・理解の穴をカードで表示）
-        if (res.ok) {
-          const result = {
-            subject: completedSubject, analysis: c.analysis || null, labels: c.labels || {},
-            wasReview, wasAssignment,
-          };
-          setTimeout(() => showResult(result), Math.max(0, 1500 - (Date.now() - doneAt)));
-          addResultReopenButton(result);
-        }
-
-        fetchStreak();
-        const r = await fetch('/api/me');
-        if (r.ok) {
-          const u = await r.json();
-          updateStatus(u.total_clears || 0);
-          subjectStats = u.subject_clears || {};
-          updateStatsDisplay();
-          updateGapsBadge(u.due_reviews || 0);
-        }
-      }).catch(() => {});
+      addNotice('Feynはもう納得していて、この会話は終わっています。新しい会話を始めてね。');
+      completeSession(sent, conv);
+    } else if (data.error) {
+      putBackUnsent(text, userEl);
+      if (data.error.includes('セッションが見つかりません')) {
+        addNotice('しばらく時間がたっていたので、会話を読み込み直しています…');
+        startSession();
+      } else {
+        addNotice(data.error, { error: true });
+      }
     } else {
-      setExpression('normal');
+      setXP(data.progress ?? 0);
+      playXPSound();
+      if (data.is_done) {
+        setExpression('happy');
+        hintBtn.disabled   = true;
+        revealBtn.disabled = true;
+      }
       addMessage('feyn', data.reply);
+      if (data.is_done) {
+        setTimeout(() => {
+          launchConfetti();
+          playCompleteSound();
+        }, 400);
+        completeSession(sent, conv);
+      }
+    }
+  } catch (e) {
+    // 通信が切れた・サーバーが返事を返せなかった。すぐ送り直せる状態に戻す
+    thinkingEl.remove();
+    if (conv !== conversationId) return;
+    setExpression('normal');
+    putBackUnsent(text, userEl);
+    addNotice('送れませんでした。書いた文は入力欄に戻しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
+  } finally {
+    // 別の会話へ移ったあとは、今の会話の「送信中」を勝手に解かない
+    if (conv === conversationId) {
+      isBusy = false;
+      sendBtn.disabled = false;
     }
   }
+}
 
-  isBusy = false;
-  sendBtn.disabled = false;
+// ===== 会話の完了（分析の結果・苦手ノート・課題の記録） =====
+function completeSession(sent, conv) {
+  // 結果画面は紙吹雪を少し見せてから出す
+  const doneAt = Date.now();
+  fetch('/api/complete', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify(sent),
+  }).then(async (res) => {
+    const wasReview     = !!sent.gap_id;
+    const wasAssignment = !!sent.assignment_id;
+    // 分析を待つ間に別の会話へ移っていたら、今の会話の復習・課題の印や画面には触らない
+    const stillHere = () => conv === conversationId;
+    if (stillHere()) {
+      reviewGapId  = null;
+      assignmentId = null;
+      history.replaceState(null, '', '/');
+    }
+
+    // ギャップ分析の結果を「今日の気づき」として表示
+    const c = await res.json().catch(() => ({}));
+    if (wasReview && stillHere()) {
+      addMessage('feyn', 'この苦手は<strong>解決済み</strong>にしたよ！ <a href="/mypage?tab=gaps">苦手ノートを見る</a>', { raw: true });
+    }
+    if (wasAssignment && stillHere()) {
+      addMessage('feyn', '先生からの<strong>課題</strong>を終えたよ！お疲れさま！', { raw: true });
+    }
+    if (stillHere() && c.analysis && c.analysis.gaps && c.analysis.gaps.length > 0) {
+      const items = c.analysis.gaps.map(g => `・${escText(g.description)}`).join('<br>');
+      addMessage('feyn',
+        `<strong>今日の気づき</strong>（テーマ: ${escText(c.analysis.topic)}）<br>${items}<br>` +
+        `<a href="/mypage?tab=gaps">苦手ノートに記録したよ。あとで復習しよう！</a>`,
+        { raw: true });
+    }
+
+    // 結果画面（理解度・理解の穴をカードで表示）
+    if (res.ok) {
+      const result = {
+        subject: sent.subject, analysis: c.analysis || null, labels: c.labels || {},
+        wasReview, wasAssignment,
+      };
+      setTimeout(() => showResult(result), Math.max(0, 1500 - (Date.now() - doneAt)));
+      if (stillHere()) addResultReopenButton(result);
+    }
+
+    fetchStreak();
+    const r = await fetch('/api/me');
+    if (r.ok) {
+      const u = await r.json();
+      updateStatus(u.total_clears || 0);
+      subjectStats = u.subject_clears || {};
+      updateStatsDisplay();
+      updateGapsBadge(u.due_reviews || 0);
+    }
+  }).catch(() => {});
 }
 
 
@@ -1002,6 +1069,36 @@ resetBtn.addEventListener('click', () => {
 // Enterは改行のままにして送信は送信ボタンで行う。
 const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 sendBtn.addEventListener('click', sendMessage);
+
+// ===== 入力欄の高さ（打った文に合わせて数行まで伸ばす） =====
+// CSS の field-sizing に対応していないブラウザ（今の iPhone の Safari など）だけ、JSで高さを合わせる。
+// 上限（max-height）は CSS が決め、それより長い文は入力欄の中でスクロールする
+const textareaGrowsByItself = window.CSS && CSS.supports && CSS.supports('field-sizing', 'content');
+const narrowQuery = window.matchMedia('(max-width: 768px)');
+function fitTextarea() {
+  if (textareaGrowsByItself || !narrowQuery.matches) return;
+  textarea.style.height = '';
+  const css = getComputedStyle(textarea);
+  const min = parseFloat(css.minHeight) || 0;
+  const border = parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+  textarea.style.height = Math.max(min, textarea.scrollHeight + border) + 'px';
+}
+textarea.addEventListener('input', fitTextarea);
+
+// ===== キーボードが出たら、会話の一番下（最新のメッセージ）を見せる =====
+// （キーボードの検出と画面の詰め方は index.html の setAppHeight と style.css の .kb-open）
+function scrollMessagesToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+textarea.addEventListener('focus', () => {
+  if (!narrowQuery.matches) return;
+  // キーボードが出きって高さが変わったあとにも、もう一度合わせる
+  requestAnimationFrame(scrollMessagesToBottom);
+  setTimeout(scrollMessagesToBottom, 400);
+});
+document.addEventListener('feyn:keyboard', () => {
+  if (document.activeElement === textarea) requestAnimationFrame(scrollMessagesToBottom);
+});
 textarea.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   // 日本語入力の変換を確定するEnterでは送信しない（keyCode 229は一部ブラウザの変換中）
@@ -1062,6 +1159,7 @@ function startVoiceInput() {
       else interimText += result[0].transcript;
     }
     textarea.value = micBaseText + finalText + interimText;
+    fitTextarea();
   };
   recognition.onerror = (event) => {
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -1100,7 +1198,8 @@ if (getSpeechRecognition() && micBtn) {
 // ===== PCでページ全体がずれたら元に戻す =====
 // 画面は「各パネルの中だけがスクロールする」作りなので、ページ全体がスクロールすることはない想定。
 // それでも拡張機能やブラウザの都合でずれると、上が切れて下に余白が出るため、すぐ一番上に戻す。
-// スマホはソフトキーボードの開閉でブラウザがページを動かすので対象外
+// スマホはソフトキーボードの開閉でブラウザがページを動かすので、ここでは扱わない
+// （index.html の setAppHeight が、見えている範囲に合わせて戻す）
 if (!isTouchDevice) {
   const resetPageScroll = () => {
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
@@ -1134,6 +1233,7 @@ function insertAtCursor(text) {
   const before = textarea.value.slice(0, start);
   const after  = textarea.value.slice(end);
   textarea.value = `${before}${text}${after}`;
+  fitTextarea();
   const cursor = start + text.length;
   textarea.focus();
   textarea.setSelectionRange(cursor, cursor);
@@ -1172,6 +1272,7 @@ hintBtn.addEventListener('click', async () => {
   hintBtn.disabled   = true;
   revealBtn.disabled = true;
 
+  const conv       = conversationId;
   const thinkingEl = addThinking();
   try {
     const res  = await fetch('/api/hint', {
@@ -1180,6 +1281,7 @@ hintBtn.addEventListener('click', async () => {
     });
     const data = await res.json();
     thinkingEl.remove();
+    if (conv !== conversationId) return;   // 待つ間に別の会話へ移った
     if (data.error) {
       addNotice(data.error, { error: true });
     } else {
@@ -1187,10 +1289,13 @@ hintBtn.addEventListener('click', async () => {
     }
   } catch (e) {
     thinkingEl.remove();
+    if (conv !== conversationId) return;
     addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
   } finally {
-    hintBtn.disabled   = false;
-    revealBtn.disabled = false;
+    if (conv === conversationId) {
+      hintBtn.disabled   = false;
+      revealBtn.disabled = false;
+    }
   }
 });
 
@@ -1203,6 +1308,7 @@ revealBtn.addEventListener('click', async () => {
   hintBtn.disabled   = true;
   revealBtn.disabled = true;
 
+  const conv       = conversationId;
   const thinkingEl = addThinking();
   try {
     const res  = await fetch('/api/reveal', {
@@ -1211,10 +1317,9 @@ revealBtn.addEventListener('click', async () => {
     });
     const data = await res.json();
     thinkingEl.remove();
+    if (conv !== conversationId) return;   // 待つ間に別の会話へ移った
     if (data.error) {
       addNotice(data.error, { error: true });
-      hintBtn.disabled   = false;
-      revealBtn.disabled = false;
       return;
     }
     addHelpMessage('answer', '答え', data.answer);
@@ -1224,10 +1329,13 @@ revealBtn.addEventListener('click', async () => {
     ], { clear: false });
   } catch (e) {
     thinkingEl.remove();
+    if (conv !== conversationId) return;
     addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
   } finally {
-    hintBtn.disabled   = false;
-    revealBtn.disabled = false;
+    if (conv === conversationId) {
+      hintBtn.disabled   = false;
+      revealBtn.disabled = false;
+    }
   }
 });
 
@@ -1239,11 +1347,16 @@ teacherInput.addEventListener('input', () => {
   nameTimer = setTimeout(async () => {
     const name = teacherInput.value.trim();
     if (!name) return;
-    await fetch('/api/update-name', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ name }),
-    });
+    try {
+      const res = await fetch('/api/update-name', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ name }),
+      });
+      if (!res.ok) throw new Error('update-name');
+    } catch (e) {
+      addNotice('ニックネームを保存できませんでした。もう一度入力してください。');
+    }
   }, 800);
 });
 
@@ -1264,14 +1377,22 @@ document.getElementById('sqSave').addEventListener('click', async () => {
   if (!question) { errEl.textContent = '質問を選んでください'; return; }
   if (!answer)   { errEl.textContent = '答えを入力してください'; return; }
 
-  const res  = await fetch('/api/set-security-question', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ security_question: question, security_answer: answer }),
-  });
-  const data = await res.json();
-  if (!res.ok) { errEl.textContent = data.error; return; }
-  securityModal.style.display = 'none';
-  document.getElementById('securityBtn').style.display = 'none';
+  const saveBtn = document.getElementById('sqSave');
+  saveBtn.disabled = true;
+  try {
+    const res  = await fetch('/api/set-security-question', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ security_question: question, security_answer: answer }),
+    });
+    const data = await res.json();
+    if (!res.ok) { errEl.textContent = data.error || '保存できませんでした'; return; }
+    securityModal.style.display = 'none';
+    document.getElementById('securityBtn').style.display = 'none';
+  } catch (e) {
+    errEl.textContent = '通信に失敗しました。もう一度お試しください';
+  } finally {
+    saveBtn.disabled = false;
+  }
 });
 
 
@@ -1283,7 +1404,14 @@ document.getElementById('mypageBtn').addEventListener('click', () => {
 
 // ===== ログアウト =====
 document.getElementById('logoutBtn').addEventListener('click', async () => {
-  await fetch('/api/logout', { method: 'POST' });
+  try {
+    const res = await fetch('/api/logout', { method: 'POST' });
+    if (!res.ok) throw new Error('logout');
+  } catch (e) {
+    // 黙って止まると、ログアウトできたと思って席を離れてしまう（共用のPCで困る）
+    alert('通信に失敗しました。まだログアウトできていません。もう一度お試しください。');
+    return;
+  }
   window.location.href = '/login';
 });
 

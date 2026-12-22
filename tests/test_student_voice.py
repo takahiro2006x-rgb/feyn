@@ -105,6 +105,24 @@ def test_progress_note_changes_with_the_turn():
         assert text.index('くいちがう所があれば') < (text.index('【会話終了】') if '【会話終了】' in text else len(text))
 
 
+@pytest.mark.parametrize('text', ['わからない', 'うーん、わかんない……', '忘れた', 'えっと、分からないです', '全然わからん', 'ギブ！'])
+def test_a_stuck_student_gets_an_easier_question_and_the_talk_goes_on(text):
+    assert tutoring.is_stuck(text)
+    for turn in (1, 4, 7):
+        note = tutoring.with_progress_note(text, turn)
+        assert note.startswith(text + '\n\n【進行メモ') and f'相手の返事は{turn}回目' in note
+        assert '【会話終了】も付けない' in note and '答えは言わない' in note and 'ずっと簡単な問いを1つだけ' in note
+        # つらいことの相談を、勉強の「分からない」として扱わない
+        assert note.index('安全のルールのとおり') < note.index('勉強のことなら')
+
+
+@pytest.mark.parametrize('text', [
+    '磁束が変わるから', 'わからない？ じゃあ身近な例で言うね', 'わかんないけど、たぶん電子が動くから', '',
+    'ばねの力は変位に比例して、向きはいつも中心向き。だから、どこで速さが最大になるか分からないときは、エネルギーで考えるといいよ'])
+def test_an_explanation_is_not_taken_for_being_stuck(text):
+    assert not tutoring.is_stuck(text)
+
+
 def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):
     import core
     key = student_client.post('/api/start', json={'subject': '物理', 'difficulty': '大学受験'}).get_json()['session_key']

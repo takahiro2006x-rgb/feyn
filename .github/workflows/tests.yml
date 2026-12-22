@@ -31,4 +31,11 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt pytest-xdist
       - run: node --version              # 画面のテストは Node.js で動く。無いと黙って飛ばされるので、先に確かめる
-      - run: python -m pytest -q -n auto
+      - name: 全部のテスト
+        run: python -m pytest -q -n auto --tb=short -rfE | tee result.txt
+        shell: bash                      # tee を通しても、テストの失敗を失敗として扱う（pipefail）
+      - name: 落ちたテストの名前を、PRの画面に出す
+        if: failure()
+        run: |
+          grep -E '^(FAILED|ERROR) ' result.txt | cut -c1-300 | head -30 > failed.txt || true
+          echo "::error title=落ちたテスト::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' failed.txt)"

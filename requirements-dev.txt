@@ -2,3 +2,4 @@
 pytest
 playwright   # scripts/lp_shots.py（LP用の画面を撮る。本番では使わない）
 pillow
+markdown==3.10.2   # scripts/build_legal_pages.py（規約・プライバシーポリシーのページを作る。版が変わると出力も変わるので固定）

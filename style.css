@@ -948,10 +948,9 @@ a { color: inherit; }
   .math-modal { padding: 16px; }
 
   /* ===== キーボードが出ている間だけ、画面を詰める（html.kb-open は index.html の setAppHeight が付ける） =====
-     上の段（ロゴ・科目・メニュー）、Feyn と納得度の段、「ヒント・答えを見る・FeynはAIです」の段を隠し、
-     会話と入力欄だけにする。キーボードを閉じると元に戻る（「FeynはAIです」も、閉じているときはいつも見える） */
+     上の段（ロゴ・科目・メニュー）と「ヒント・答えを見る・FeynはAIです」の段を隠し、
+     Feyn と納得度の段・会話・入力欄だけにする（Feyn と納得度の段は残す。2026-12-22）。キーボードを閉じると元に戻る（「FeynはAIです」も、閉じているときはいつも見える） */
   .kb-open .sidebar,
-  .kb-open .chat-head,
   .kb-open .help-row { display: none; }
   .kb-open .messages { padding-top: 8px; padding-bottom: 12px; }
   .kb-open .composer { padding: 4px 8px; }   /* キーボードがホームバーを覆うので、下の安全域は要らない */

@@ -123,8 +123,10 @@ def test_keyboard_mode_hides_the_top_rows_and_keeps_buttons_tappable():
     css = _mobile_css()
     assert re.search(r'html, body \{ overflow: hidden;', css)
     assert 'top: var(--app-top, 0px);' in css and 'position: fixed;' in css
-    for row in ['.kb-open .sidebar', '.kb-open .chat-head', '.kb-open .help-row']:
+    for row in ['.kb-open .sidebar', '.kb-open .help-row']:
         assert row in css
+    # Feyn と納得度の段は、キーボードが出ていても残す（2026-12-22 に決めた）
+    assert '.kb-open .chat-head' not in css
     assert '.kb-open .icon-btn { width: 44px; height: 44px; }' in css   # √・マイクは 44px を守る
     assert '.kb-open .send-btn' not in css                              # 送信（決定）は 48px のまま
     assert re.search(r'\.input-area textarea \{[^}]*max-height: 128px;[^}]*overflow-y: auto;', css)

@@ -289,6 +289,11 @@ def init_db():
         db.add_column_if_missing(conn, 'session_logs', 'session_id TEXT')
         # 会話ログの見出しに単元を表示できるようにする（過去データはNULL＝単元表示なし）
         db.add_column_if_missing(conn, 'conversation_logs', 'unit TEXT')
+        # どの復習・課題の会話か（会話の最初の行にだけ入れる）。サーバーが再起動しても、つながりを失わないため
+        db.add_column_if_missing(conn, 'conversation_logs', 'gap_id INTEGER')
+        db.add_column_if_missing(conn, 'conversation_logs', 'assignment_id INTEGER')
+        # 画面が付けた発言の番号（生徒の発言と、それへの返事の両方に入れる）。通信が切れて送り直されたとき、同じ発言だと分かるように
+        db.add_column_if_missing(conn, 'conversation_logs', 'message_id TEXT')
         # 会話ログの見出しに「単元」だけでなく、分析で分かった具体的なテーマも出せるようにする
         db.add_column_if_missing(conn, 'session_logs', 'topic TEXT')
         # 課金（Stripe）関連
@@ -1139,7 +1144,7 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
     with get_db() as conn:
         if conv_id:
             rows = conn.execute(
-                'SELECT role, message, difficulty, unit FROM conversation_logs '
+                'SELECT role, message, difficulty, unit, gap_id, assignment_id FROM conversation_logs '
                 'WHERE user_id = ? AND subject = ? AND session_id = ? ORDER BY id',
                 (user_id, subject, conv_id)
             ).fetchall()
@@ -1155,7 +1160,7 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
             latest_conv_id = latest['session_id'] if latest else None
             if latest_conv_id:
                 rows = conn.execute(
-                    'SELECT role, message, difficulty, unit FROM conversation_logs '
+                    'SELECT role, message, difficulty, unit, gap_id, assignment_id FROM conversation_logs '
                     'WHERE user_id = ? AND subject = ? AND session_id = ? ORDER BY id',
                     (user_id, subject, latest_conv_id)
                 ).fetchall()
@@ -1163,7 +1168,7 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
             else:
                 # session_id が無い過去データ（マイグレーション前）への後方互換
                 rows = conn.execute(
-                    'SELECT role, message, difficulty, unit FROM conversation_logs '
+                    'SELECT role, message, difficulty, unit, gap_id, assignment_id FROM conversation_logs '
                     'WHERE user_id = ? AND subject = ? AND session_date = ? ORDER BY id',
                     (user_id, subject, target_date)
                 ).fetchall()
@@ -1173,8 +1178,16 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
     difficulty = rows[-1]['difficulty']
     unit       = rows[-1]['unit']
 
+    # 復習・課題の会話なら、そのつながりも戻す（終わったときに苦手の解決・課題の提出を記録するため）
+    gap_id, assignment_id = rows[0]['gap_id'], rows[0]['assignment_id']
+    gap = None
+    if gap_id:
+        with get_db() as conn:
+            gap = conn.execute('SELECT * FROM knowledge_gaps WHERE id = ? AND user_id = ?', (gap_id, user_id)).fetchone()
+
     # 会話はuser発言から始まる必要があるため、/api/start で送る起点メッセージを先頭に補う
-    history = [{'role': 'user', 'message': tutoring.build_kickoff(subject, difficulty=difficulty)}]
+    kickoff = tutoring.build_review_kickoff(gap) if gap else tutoring.build_kickoff(subject, difficulty=difficulty)
+    history = [{'role': 'user', 'message': kickoff}]
     for row in rows:
         history.append({
             'role':    'user' if row['role'] == 'user' else 'model',
@@ -1182,14 +1195,18 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
         })
 
     # すでに完了記録がある会話なら「終わった会話」として復元する（続きの発言や二重の完了を受け付けない）
-    done = False
+    done = analyzed = False
     if conv_id:
         with get_db() as conn:
-            done = conn.execute(
-                'SELECT 1 FROM session_logs WHERE user_id = ? AND session_id = ?', (user_id, conv_id)
-            ).fetchone() is not None
+            finished = conn.execute(
+                'SELECT topic FROM session_logs WHERE user_id = ? AND session_id = ?', (user_id, conv_id)
+            ).fetchone()
+        done = finished is not None
+        analyzed = bool(finished and finished['topic'])   # 会話のあとの分析まで終わっている
 
-    if curriculum.stage_of(subject) == curriculum.UNIVERSITY and unit and unit != tutoring.PHOTO_UNIT:
+    if gap:
+        instruction = tutoring.build_review_instruction(subject, difficulty, teacher_name, gap)
+    elif curriculum.stage_of(subject) == curriculum.UNIVERSITY and unit and unit != tutoring.PHOTO_UNIT:
         # 大学は科目も単元も無いので、生徒が入力したテーマが分からないと何の話か伝わらない
         instruction = tutoring.build_topic_instruction(subject, difficulty, teacher_name, unit)
     else:
@@ -1199,8 +1216,8 @@ def restore_chat_session(session_key, user_id, teacher_name, target_date=None, c
     turns = min(user_turns, 3)
     return {'chat': chat, 'model': ALL_MODELS[0], 'instruction': instruction, 'conv_id': conv_id,
             'turns': turns, 'user_turns': user_turns, 'subject': subject, 'difficulty': difficulty, 'unit': unit,
-            # 復習・課題のIDはメモリにしか持っていないので、復元した会話では引き継がない
-            'gap_id': None, 'assignment_id': None, 'done': done}
+            'gap_id': gap['id'] if gap else None, 'assignment_id': assignment_id,
+            'done': done, 'analyzed': analyzed, 'lock': threading.Lock()}
 
 
 # ========================================

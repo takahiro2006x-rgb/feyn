@@ -414,8 +414,25 @@ def _without_planning(text):
     return kept + ''.join(dict.fromkeys(lost))
 
 
+END_MARK = '【会話終了】'
+_STILL_UNSURE_RE = re.compile(r'(?:まだ|ちょっと|やっぱり)[^。！？\n]*(?:ぼやけ|分から|分かって(?:い)?ない|わから|わかって(?:い)?ない|不安|ピンと|つながら|つながって(?:い)?ない'
+                              r'|モヤモヤ|引っかか|見えて(?:い)?ない|腑に落ち(?:て(?:い)?)?ない)|モヤモヤしそう')
+
+
+def _without_early_end(text):
+    """質問したまま、または「まだ分からない」と言ったまま終わりの目印を付けていたら、目印を外して会話を続ける。
+    見るのは最後の2文だけ（途中で「まだ引っかかってたけど、分かった」と振り返るのはかまわない）"""
+    if END_MARK not in text:
+        return text
+    body = re.sub(r'【[^】]*】', '', text).strip()
+    tail = re.findall(r'[^。！？!?\n]+[。！？!?]*', body)[-2:]
+    unsure = bool(tail) and (tail[-1].rstrip().endswith(('？', '?')) or _STILL_UNSURE_RE.search(tail[-1])
+                             or (len(tail) == 2 and tail[0].rstrip().endswith(('？', '?')) and 'ありがと' not in tail[-1]))
+    return text.replace(END_MARK, '') if unsure else text
+
+
 def plain(text):
     """AIの返事から、太字の記号（**…**）と舞台裏の文字を外す。画面・会話ログは文字のまま出すため、見えてしまう"""
     if not text:
         return text or ''
-    return _without_planning(_BACKSTAGE_RE.sub('', _EMPHASIS_RE.sub(r'\1', text))).strip()
+    return _without_early_end(_without_planning(_BACKSTAGE_RE.sub('', _EMPHASIS_RE.sub(r'\1', text)))).strip()

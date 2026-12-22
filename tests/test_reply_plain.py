@@ -44,3 +44,32 @@ def test_prompt_asks_for_one_question_and_no_marks():
 ])
 def test_backstage_words_are_not_shown(text, shown):
     assert tutoring.plain(text) == shown
+
+
+@pytest.mark.parametrize('text', [
+    '分散が有限でも、nが小さいうちは釣り鐘型に見えないの？\n【会話終了】',
+    'そこはすっきりしたかも。\nでも、まだ分からないままなんだ。\n……ここで終わっちゃったら、またモヤモヤしそう。【会話終了】',
+    'thatのほうが無難ってことか。\nただ、一言にまとめるのは、ちょっと言い切れなくてまだ不安なんだよね。【会話終了】',
+])
+def test_a_talk_does_not_end_while_feyn_is_still_unsure(text):
+    """2026-12-23 に実際に出た形。質問したまま・分からないままで「クリア」にしない"""
+    shown = tutoring.plain(text)
+    assert '【会話終了】' not in shown and shown == text.replace('【会話終了】', '').strip()
+
+
+@pytest.mark.parametrize('text', [
+    'やっとつながった。ありがとう！【会話終了】',
+    '最初はどこで止まるのかがまだ分からなかったけど、向きが逆だからなんだね。ありがとう、助かった！【会話終了】',
+    '「どうして逆になるの？」って引っかかってたんだ。ありがとう、すっきりした！【会話終了】',
+])
+def test_a_talk_ends_when_feyn_is_satisfied(text):
+    assert tutoring.plain(text) == text
+
+
+def test_the_screen_goes_on_when_feyn_is_still_unsure(student_client, monkeypatch):
+    from conftest import FakeChatSession
+    key = student_client.post('/api/start', json={'subject': '物理', 'difficulty': '大学受験'}).get_json()['session_key']
+    for reply, done in (('まだピンとこないんだよね。【会話終了】', False), ('やっと分かった、ありがとう！【会話終了】', True)):
+        monkeypatch.setattr(FakeChatSession, 'default_reply', reply)
+        data = student_client.post('/api/chat', json={'message': '説明', 'session_key': key}).get_json()
+        assert data['is_done'] is done and '【' not in data['reply']

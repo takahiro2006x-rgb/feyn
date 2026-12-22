@@ -37,6 +37,7 @@ const window = {
 };
 const document = {
   documentElement: {
+    get clientWidth() { return env.width; },
     setAttribute() {},
     style: { setProperty: (k, v) => { props[k] = v; } },
     classList: {
@@ -107,6 +108,20 @@ def test_not_keyboard_mode_on_pc_or_small_changes_or_without_typing():
     small = _run([{}, {'editing': True, 'vv': {'height': 664 - 80, 'offsetTop': 0}},
                   {'editing': False, 'vv': {'height': 664 - 336, 'offsetTop': 0}}])
     assert [o['kb'] for o in small['out']] == [False, False, False]
+
+
+@pytest.mark.skipif(NODE is None, reason='Node.js が無い環境ではスキップ')
+def test_pinch_zoom_does_not_shrink_or_move_the_app():
+    zoomed = {'height': 332, 'offsetTop': 150, 'scale': 2}     # 2倍に拡大: 見えている高さは半分、位置も動く
+    res = _run([{}, {'vv': zoomed}, {'editing': True, 'vv': zoomed},
+                # キーボードが出ているまま拡大しても、詰めた表示のまま
+                {'vv': {'height': 328, 'offsetTop': 0, 'scale': 1}},
+                {'vv': {'height': 164, 'offsetTop': 60, 'scale': 2}},
+                {'editing': False, 'vv': {'height': 664, 'offsetTop': 0, 'scale': 1}}])
+    normal = {'height': '664px', 'top': '0px', 'kb': False}
+    keyboard = {'height': '328px', 'top': '0px', 'kb': True}
+    assert res['out'] == [normal, normal, normal, keyboard, keyboard, normal]
+    assert res['scrolledTo'] == 0                              # 拡大した人が見ている位置を、勝手に戻さない
 
 
 def test_viewport_meta_lets_android_resize_the_page():

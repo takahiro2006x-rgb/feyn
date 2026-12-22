@@ -28,6 +28,7 @@
     var KEYBOARD_MIN_PX = 150;        // これ以上縮んだら「キーボードが出ている」とみなす
     var baseHeight = 0;               // キーボードが出ていないときの高さ（向きが変わったら測り直す）
     var baseWidth = 0;
+    var appTop = 0;                   // .app を下げている量（--app-top）
     var mobileQuery = window.matchMedia('(max-width: 768px) and (pointer: coarse)');
 
     function isEditing() {
@@ -37,22 +38,29 @@
 
     function setAppHeight() {
       var vv = window.visualViewport;
-      var h = (vv && vv.height) || window.innerHeight;
       var root = document.documentElement;
-      if (window.innerWidth !== baseWidth) { baseWidth = window.innerWidth; baseHeight = 0; }
+      // 指で拡大している間（scale が1より大きい）は、見えている範囲が狭くなり、位置も動く。
+      // それに合わせて画面を縮めたりずらしたりしないように、拡大していないときの高さに直して使う
+      var scale = (vv && vv.scale) || 1;
+      var zoomed = scale > 1.01;
+      var h = vv && vv.height ? vv.height * scale : window.innerHeight;
+      // 幅は、拡大しても変わらない値で見る（window.innerWidth は iPhone では拡大で変わることがある）
+      var w = root.clientWidth;
+      if (w !== baseWidth) { baseWidth = w; baseHeight = 0; }
       // キーボードが出ているか: 見えている高さが、ふだんの高さ（と window.innerHeight）より大きく減ったか。
       // PC（マウス）や広い画面では使わない
       var full = Math.max(baseHeight, window.innerHeight);
       var open = !!vv && mobileQuery.matches && isEditing() && full - h > KEYBOARD_MIN_PX;
       if (!open) baseHeight = Math.max(window.innerHeight, h);
-      var top = 0;
-      if (vv && mobileQuery.matches) {
+      if (!vv || !mobileQuery.matches) {
+        appTop = 0;
+      } else if (!zoomed) {   // 拡大中は、指で動かした位置をそのままにする
         // iOS がページを上にずらした分を戻す（html・body はスクロールしない作りなので、戻してよい）
         if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
-        top = Math.max(0, Math.round(vv.offsetTop));
+        appTop = Math.max(0, Math.round(vv.offsetTop));
       }
       root.style.setProperty('--app-height', Math.round(h) + 'px');
-      root.style.setProperty('--app-top', top + 'px');
+      root.style.setProperty('--app-top', appTop + 'px');
       var was = root.classList.contains('kb-open');
       root.classList.toggle('kb-open', open);
       if (open !== was) document.dispatchEvent(new CustomEvent('feyn:keyboard', { detail: { open: open } }));

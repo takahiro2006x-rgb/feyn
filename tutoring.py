@@ -75,6 +75,9 @@ LAST_QUESTION_TURN = 3   # この回の返事を聞いたら、最後の質問�
 WRAP_UP_TURN = 4         # この回からは、大事な所が分かっていれば終わる
 
 
+# メモの最後に付ける。考えたことや、このメモの話を、そのまま生徒に見せてしまうことがあったため
+_ONLY_LINES = '考えたことや、どう答えるかの方針は書かず、Feynが相手に話すセリフだけを返す。'
+
 # 「わからない」「忘れた」など、行き詰まっている返事。説明の途中に出てくる「わからない」は数えないように、
 # 書き出しの近くにあるか、返事そのものが短いときだけにする
 # 「わからない？ じゃあこう考えて」（相手がこちらに聞いている）や「わかんないけど、たぶん〜」（考えを言っている）も数えない
@@ -98,7 +101,7 @@ def with_progress_note(message, turn):
                 'せめたり、同じことを聞き直したりせず、「むずかしいよね」のように気持ちによりそう一言から始める。'
                 'そのあと、今の話をいちばん小さい所まで分けて、教科書の最初のページにあるような基本か、身近な物のたとえから、'
                 '一言か二択で答えられる、ずっと簡単な問いを1つだけ聞く。新しい用語・反応・式・場面は足さない。'
-                '答えは言わない。全体で2文か3文。「？」は1つまで。')
+                '答えは言わない。全体で2文か3文。「？」は1つまで。' + _ONLY_LINES)
     if turn >= WRAP_UP_TURN:
         step = ('くいちがいも、あいまいさも無く、理由まで相手の言葉で説明できているときだけ、ここで終わる。'
                 '相手の話に出てきた新しい言葉や別の話が気になっても、追いかけて聞かない。質問を出さずに、'
@@ -110,7 +113,7 @@ def with_progress_note(message, turn):
     return (f'{message}\n\n【進行メモ（アプリから。相手には見えていないので、触れない）】'
             f'相手の返事は{turn}回目。まず、相手のこれまでの説明を1文ずつ、教科書の内容と心の中でくらべる。'
             '1つでもくいちがう所があれば、何回目でも終わらせず、「なるほど」「そっか」「分かった」と受け入れもせずに、'
-            f'その説明だとおかしくなる身近な場面を1つ出して、どうなるのかを聞く。{step}「？」は1つまで。')
+            f'その説明だとおかしくなる身近な場面を1つ出して、どうなるのかを聞く。{step}「？」は1つまで。' + _ONLY_LINES)
 
 
 # 未成年が使うための安全のルール（全モード・ヒント・答えに付ける）。Feynのキャラクターは崩さない
@@ -385,8 +388,26 @@ _EMPHASIS_RE = re.compile(r'\*\*([^*\n]+?)\*\*')
 _BACKSTAGE_RE = re.compile(r'\A\s*Feynとして[、,][^\n]*します[。.]?[ \t]*\n|[（(]?【進行メモ[^】]*】[^\n]*\n?')
 
 
+# どう答えるかの考えを、セリフの前にそのまま書いてしまった行（「進行メモの指示に従い、終わらせない。」など）
+_PLANNING_RE = re.compile(r'進行メモ|指示(?:に従|どおり|のとおり)|安全のルール|「？」は|会話(?:は|を)(?:継続|続け|終わらせ)'
+                          r'|^\s*（[^）]*相手の(?:説明|返事|発言)[^）]*）\s*$')
+
+
+def _without_planning(text):
+    """考えを書いた行があれば、その後ろに続くセリフだけを残す（後ろに何も無ければ、その行だけを消す）"""
+    lines = text.split('\n')
+    marks = [i for i, line in enumerate(lines) if _PLANNING_RE.search(line)]
+    if not marks:
+        return text
+    after = '\n'.join(lines[marks[-1] + 1:]).strip()
+    kept = after or '\n'.join(line for i, line in enumerate(lines) if i not in marks)
+    # 見守りの目印は、消す部分に付いていても落とさない
+    lost = [m for m in re.findall(r'【見守り[^】]*】', text) if m not in kept]
+    return kept + ''.join(dict.fromkeys(lost))
+
+
 def plain(text):
     """AIの返事から、太字の記号（**…**）と舞台裏の文字を外す。画面・会話ログは文字のまま出すため、見えてしまう"""
     if not text:
         return text or ''
-    return _BACKSTAGE_RE.sub('', _EMPHASIS_RE.sub(r'\1', text)).strip()
+    return _without_planning(_BACKSTAGE_RE.sub('', _EMPHASIS_RE.sub(r'\1', text))).strip()

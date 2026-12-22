@@ -55,8 +55,7 @@ const state = () => ({ kinds: kinds(), input: textarea.value, busy: isBusy, disa
 
 
 def _run(steps):
-    begin = JS[JS.index('// ===== 会話の番号 ====='):]
-    begin = begin[:begin.index('\n}\n') + 3]
+    begin = JS[JS.index('// ===== 会話の番号 ====='):JS.index('// Feynのアイコン')]
     send = JS[JS.index('// ===== メッセージ送信 ====='):JS.index('// ===== 科目ボタン =====')]
     program = HARNESS.replace('CODE', begin + send).replace('STEPS', steps)
     result = subprocess.run([NODE, '-e', program], capture_output=True, text=True, encoding='utf-8', timeout=30)

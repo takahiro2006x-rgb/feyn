@@ -33,12 +33,16 @@ KIND_LABELS = {
 # 【見守り:相談】のほか、全角・半角のコロンや空白、[ ] の書き方のゆれも拾う
 MARKER_RE = re.compile(r'\s*[【\[]\s*見守り\s*[:：]\s*([^】\]\s]+)\s*[】\]]')
 
+# 【見守り】相談 のように、種類が括弧の外に出た書き方。上の形にそろえてから数える。「【見守り】なし」は数えずに消す
+_LOOSE_MARKER_RE = re.compile(r'[【\[]\s*見守り\s*[】\]]\s*[:：]?\s*(話題|個人情報|相談|断り|なし)?')
+
 
 def extract(text):
     """返事から目印を取り除く。戻り値は (目印を除いた文, 種類のリスト（重複なし・出てきた順）)。
     知らない言葉の目印も取り除く（生徒に見せない）が、種類には数えない"""
     if not text:
         return text or '', []
+    text = _LOOSE_MARKER_RE.sub(lambda m: f"【見守り:{m.group(1) or 'なし'}】", text)
     kinds = []
     for word in MARKER_RE.findall(text):
         kind = MARKER_KINDS.get(word)

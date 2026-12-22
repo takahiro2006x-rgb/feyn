@@ -98,7 +98,11 @@ def test_progress_note_changes_with_the_turn():
     assert '最後の質問' in notes[3]
     for t in (4, 5, 6, 7):
         assert '【会話終了】' in notes[t]
-        assert 'まちがい・あいまいさが残っているときだけ、終わらせずに' in notes[t]     # 回数だけで納得したことにしない
+        assert '理由まで相手の言葉で説明できているときだけ' in notes[t]     # 回数だけで納得したことにしない
+    # まちがいの確認は、どの回でも、終わる話より先に書く（逆にすると、まちがった説明のまま納得して終わった）
+    for text in notes.values():
+        assert '1つでもくいちがう所があれば、何回目でも終わらせず' in text
+        assert text.index('くいちがう所があれば') < (text.index('【会話終了】') if '【会話終了】' in text else len(text))
 
 
 def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):

@@ -1,4 +1,6 @@
 """AIの返事の太字の記号（**…**）を外す"""
+import pytest
+
 import tutoring
 
 
@@ -26,3 +28,12 @@ def test_reply_shown_without_bold(student_client, monkeypatch):
 def test_prompt_asks_for_one_question_and_no_marks():
     assert '発言の最後の1文だけを質問にする' in tutoring.SOCRATIC_RULES
     assert '** や #' in tutoring.SOCRATIC_RULES
+
+
+@pytest.mark.parametrize('text, shown', [
+    ('Feynとして、最初の発言をします。\nねえ、傾きって何？', 'ねえ、傾きって何？'),
+    ('なんでそうなるの？\n\n【進行メモ（アプリから。相手には見えていないので、触れない）】相手の返事は2回目。', 'なんでそうなるの？'),
+    ('Feynとしては、そこが分からないんだよね。\nなんで？', 'Feynとしては、そこが分からないんだよね。\nなんで？'),
+])
+def test_backstage_words_are_not_shown(text, shown):
+    assert tutoring.plain(text) == shown

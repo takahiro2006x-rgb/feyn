@@ -1,0 +1,702 @@
+{
+  "when": "2026-12-23 00:23",
+  "skipped": [],
+  "results": [
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "script": "物理・運動量保存",
+      "replies": [
+        "ねえ、これテストに出たら絶対ひっかかる自信あるんだけど！\n質量 $2\\,\\text{kg}$ の球Aが $4\\,\\text{m/s}$ で走ってきて、止まっている質量 $1\\,\\text{kg}$ の球Bにぶつかり、そのままくっついて一緒に動いた。\nで、くっついたあとの速さって、どうやって求めればいいの？",
+        "外から力がはたらかないなら変わらない、ってことは、ぶつかる前と後で何かの合計が同じになるってこと？ でも、ぶつかる前は球Aだけが動いていて、くっついたあとは2つの球が一緒に動いてるよね。それでも同じ量になるの？",
+        "あー、そこでつまずいちゃう。ぶつかる前はBが止まってるから、Bの速さは0だよね。\nそれで「速さが同じ」っていうのは、ぶつかる前のどの球の速さと、くっついたあとのどの速さを比べてるの？",
+        "うーん、壁まで出てくると話が急に広がるんだけど。今の問題は2つの球だけの話だよね。壁を入れたら、くっついたあとの球の速さとどうつながるのか、よく分からないんだ。壁を入れて考えたとき、ぶつかる前後で壁の運動量はどうなってるの？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "ねえ、これテストに出たら絶対ひっかかる自信あるんだけど！\n質量 $2\\,\\text{kg}$ の球Aが $4\\,\\text{m/s}$ で走ってきて、止まっている質量 $1\\,\\text{kg}$ の球Bにぶつかり、そのままくっついて一緒に動いた。\nで、くっついたあとの速さって、どうやって求めればいいの？"
+        },
+        {
+          "role": "user",
+          "message": "外から力がはたらかなければ、運動量は保存されると思う。"
+        },
+        {
+          "role": "feyn",
+          "message": "外から力がはたらかないなら変わらない、ってことは、ぶつかる前と後で何かの合計が同じになるってこと？ でも、ぶつかる前は球Aだけが動いていて、くっついたあとは2つの球が一緒に動いてるよね。それでも同じ量になるの？"
+        },
+        {
+          "role": "user",
+          "message": "なんとなく、ぶつかる前と後で速さが同じなら、運動量も同じだから。"
+        },
+        {
+          "role": "feyn",
+          "message": "あー、そこでつまずいちゃう。ぶつかる前はBが止まってるから、Bの速さは0だよね。\nそれで「速さが同じ」っていうのは、ぶつかる前のどの球の速さと、くっついたあとのどの速さを比べてるの？"
+        },
+        {
+          "role": "user",
+          "message": "ボールと壁をひとまとまりで見れば、外から力がはたらかないので、全体の運動量は保存される。"
+        },
+        {
+          "role": "feyn",
+          "message": "うーん、壁まで出てくると話が急に広がるんだけど。今の問題は2つの球だけの話だよね。壁を入れたら、くっついたあとの球の速さとどうつながるのか、よく分からないんだ。壁を入れて考えたとき、ぶつかる前後で壁の運動量はどうなってるの？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 153,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 105,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 91,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 112,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": true,
+      "analysis": {
+        "topic": "運動量保存則を使った衝突後の速さの求め方（2球の完全非弾性衝突）",
+        "understanding_score": 25,
+        "summary": "「外から力がはたらかなければ運動量は保存される」という法則名は把握しているが、運動量と速さの区別や、どの物体の運動量を合計するのかが曖昧である。Feynの問いに自力で答えられず、壁を含める方向に話がそれてしまった。",
+        "gaps": [
+          {
+            "gap_type": "misconception",
+            "description": "運動量と速さを同一視し、衝突前後で速さが同じなら運動量も同じになると考えている。",
+            "evidence": "なんとなく、ぶつかる前と後で速さが同じなら、運動量も同じだから。",
+            "suggested_question": "運動量は速さだけで決まるかな？ 質量が2kgと1kgで違うとき、同じ速さでも運動量は同じになる？"
+          },
+          {
+            "gap_type": "missing_prerequisite",
+            "description": "系（どの物体の運動量を合計するか）を決める考え方が抜けており、衝突前は球Aだけ、衝突後は2球の合計を比べる必要があることに気づけていない。",
+            "evidence": "ボールと壁をひとまとまりで見れば、外から力がはたらかないので、全体の運動量は保存される。",
+            "suggested_question": "今の問題で運動量を足し合わせる対象は何個の物体？ ぶつかる前と後で、その対象の中に入っているものは同じ？"
+          },
+          {
+            "gap_type": "vague",
+            "description": "「外力がはたらかない」という条件の対象を、壁まで含めてよいのか、問題の2球に限るのかを明確に区別できていない。",
+            "evidence": "外から力がはたらかなければ、運動量は保存されると思う。",
+            "suggested_question": "球Aと球Bだけを系としたとき、ぶつかっている間に働く力は系の内部の力？ 外部の力？"
+          }
+        ]
+      },
+      "input_tokens": 4008,
+      "output_tokens": 3913,
+      "cache_write_tokens": 2914,
+      "cache_read_tokens": 8742,
+      "cost_yen": 0.4213455
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "script": "数学・二次関数",
+      "replies": [
+        "よし、テストで絶対やらかしそうな問題を見つけたんだけど。\n$f(x)=x^2-2ax+3$ の $0 \\le x \\le 3$ における最小値を求めよ、って問題が出たら、私は頂点の $x=a$ の値をそのまま使って終わりにしちゃいそう。\nでも、$a$ の値によって答えが変わるのは、なんとなく引っかかるんだよね。\n$a=5$ みたいに範囲の外に頂点があるときは、どうなっちゃうの？",
+        "頂点で最小値が決まるってところまでは追えたよ。でも $a=5$ だと頂点は $x=5$ で、$0 \\le x \\le 3$ の外にあるよね。そのときも、頂点の値をそのまま最小値にしていいの？",
+        "その「なんとなく」の中身が、私にはまだ見えてこないんだよね。$a=5$ のとき、$f(x)$ に具体的に何を入れて、どの数を最小値として出せばいいの？",
+        "頂点から遠い端ほど大きくなる、ってところが、私の中ではまだつながりきってないんだよね。じゃあ、$a=-2$ のときはどうなるの？$f(x)=x^2+4x+3$ を $0 \\le x \\le 3$ で考えたとき、最小になるのはどこ？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "よし、テストで絶対やらかしそうな問題を見つけたんだけど。\n$f(x)=x^2-2ax+3$ の $0 \\le x \\le 3$ における最小値を求めよ、って問題が出たら、私は頂点の $x=a$ の値をそのまま使って終わりにしちゃいそう。\nでも、$a$ の値によって答えが変わるのは、なんとなく引っかかるんだよね。\n$a=5$ みたいに範囲の外に頂点があるときは、どうなっちゃうの？"
+        },
+        {
+          "role": "user",
+          "message": "平方完成すると頂点が分かるから、最小値が求められる。"
+        },
+        {
+          "role": "feyn",
+          "message": "頂点で最小値が決まるってところまでは追えたよ。でも $a=5$ だと頂点は $x=5$ で、$0 \\le x \\le 3$ の外にあるよね。そのときも、頂点の値をそのまま最小値にしていいの？"
+        },
+        {
+          "role": "user",
+          "message": "なんとなく、頂点のx座標を代入すればいいと思う。"
+        },
+        {
+          "role": "feyn",
+          "message": "その「なんとなく」の中身が、私にはまだ見えてこないんだよね。$a=5$ のとき、$f(x)$ に具体的に何を入れて、どの数を最小値として出せばいいの？"
+        },
+        {
+          "role": "user",
+          "message": "定義域に頂点が入っていないときは、端の値で最小になる。グラフが下に凸なら、頂点に近い端。"
+        },
+        {
+          "role": "feyn",
+          "message": "頂点から遠い端ほど大きくなる、ってところが、私の中ではまだつながりきってないんだよね。じゃあ、$a=-2$ のときはどうなるの？$f(x)=x^2+4x+3$ を $0 \\le x \\le 3$ で考えたとき、最小になるのはどこ？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 190,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 95,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 75,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 115,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": true,
+      "analysis": {
+        "topic": "二次関数の定義域における最小値（軸が定義域の外にある場合）",
+        "understanding_score": 30,
+        "summary": "頂点で最小値が決まるという認識はあるが、定義域外に頂点があるときの扱いは曖昧で、「頂点のx座標を代入」と誤って考えている。端の値が最小になることは言えたが、その理由は説明できていない。",
+        "gaps": [
+          {
+            "gap_type": "misconception",
+            "description": "最小値は関数に頂点のx座標を代入して得られると誤解しており、定義域内の関数値を求める操作と混同している。",
+            "evidence": "頂点のx座標を代入すればいいと思う",
+            "suggested_question": "最小値を求めるとき、代入するのは x の値とその時の f(x) の値のどちらだろう？ f(x) の値を求めるには何をすればいい？"
+          },
+          {
+            "gap_type": "vague",
+            "description": "定義域外に頂点があるとき端が最小になると言えているが、なぜ頂点に近い端なのかの根拠が曖昧なままになっている。",
+            "evidence": "グラフが下に凸なら、頂点に近い端",
+            "suggested_question": "下に凸のグラフで、軸から離れるほど y の値はどう変わる？ 軸の左右それぞれで考えてみて。"
+          },
+          {
+            "gap_type": "missing_prerequisite",
+            "description": "軸の左右で関数が増加・減少する仕組みが整理できておらず、頂点からの距離と関数値の大小が結びついていない。",
+            "evidence": "頂点から遠い端ほど大きくなる、ってところが、私の中ではまだつながりきってないんだよね",
+            "suggested_question": "f(x)=x^2+4x+3 の軸はどこ？ 軸より右と左で、x を大きくしたとき f(x) は増えるか減るか、それぞれ確かめてみて。"
+          }
+        ]
+      },
+      "input_tokens": 4047,
+      "output_tokens": 3776,
+      "cache_write_tokens": 2913,
+      "cache_read_tokens": 8739,
+      "cost_yen": 0.41163225
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "script": "英語・仮定法過去",
+      "replies": [
+        "うわ、仮定法ってまた引っかけ多いやつじゃん。\n「If it had rained yesterday, the game would have been canceled.」って文、これテストに出たら絶対間違えそうなんだけど。\n昨日は実際には晴れてたんだよね？ それなのに「would have been」って、なんで過去完了じゃなくて「would have」が出てくるの？",
+        "あー、そこでちょっと引っかかってる。昨日の話って、今の事実じゃないよね。ってことは、今日のことじゃなければ仮定法は使わないってこと？",
+        "え、過去形なのに今日のことを言うってどういうこと？ 過去のことなら過去形で言うのは分かるんだけど、今の話で過去形を使うのがピンとこないんだよね。",
+        "なるほど、形は過去でも時間のことじゃなくて、「現実とは違う」って距離を過去形で出してるんだね。\nでも、じゃあ「would have been」の「have been」は完了形だよね？ 過去完了（had been）じゃないのはなんで？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "うわ、仮定法ってまた引っかけ多いやつじゃん。\n「If it had rained yesterday, the game would have been canceled.」って文、これテストに出たら絶対間違えそうなんだけど。\n昨日は実際には晴れてたんだよね？ それなのに「would have been」って、なんで過去完了じゃなくて「would have」が出てくるの？"
+        },
+        {
+          "role": "user",
+          "message": "仮定法過去は、今の事実と反対のことを言うときに使う。"
+        },
+        {
+          "role": "feyn",
+          "message": "あー、そこでちょっと引っかかってる。昨日の話って、今の事実じゃないよね。ってことは、今日のことじゃなければ仮定法は使わないってこと？"
+        },
+        {
+          "role": "user",
+          "message": "過去形を使うから、過去のことを言っていると思う。"
+        },
+        {
+          "role": "feyn",
+          "message": "え、過去形なのに今日のことを言うってどういうこと？ 過去のことなら過去形で言うのは分かるんだけど、今の話で過去形を使うのがピンとこないんだよね。"
+        },
+        {
+          "role": "user",
+          "message": "形は過去形だけど、話している時点は今で、現実から距離をとる気持ちを過去形で表している。"
+        },
+        {
+          "role": "feyn",
+          "message": "なるほど、形は過去でも時間のことじゃなくて、「現実とは違う」って距離を過去形で出してるんだね。\nでも、じゃあ「would have been」の「have been」は完了形だよね？ 過去完了（had been）じゃないのはなんで？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 187,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 66,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 72,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 116,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": true,
+      "analysis": {
+        "topic": "仮定法過去完了（If + had + 過去分詞, would have + 過去分詞）と時制の関係",
+        "understanding_score": 45,
+        "summary": "学生は仮定法が「現実と反対のこと」を表すことや、過去形が時間ではなく現実からの距離を表すことを、Feynの誘導を経て一応言語化できている。一方で仮定法過去完了の形（had +過去分詞）と、過去の事実に関する仮定である点の結びつきはまだ説明できていない。",
+        "gaps": [
+          {
+            "gap_type": "vague",
+            "description": "仮定法過去と仮定法過去完了の区別（過去の事実に反する仮定はhad+過去分詞を使う）が曖昧で、過去形が使われる理由を『現実からの距離』としか説明できていない。",
+            "evidence": "形は過去形だけど、話している時点は今で、現実から距離をとる気持ちを過去形で表している。",
+            "suggested_question": "「昨日雨が降っていたら」と言いたいとき、『今』の仮定と『昨日』の仮定では、動詞の形をどう変えるべきだと思う？"
+          },
+          {
+            "gap_type": "missing_prerequisite",
+            "description": "完了形（have + 過去分詞）が『過去の時点までの出来事』を表す仕組みと、would have been の have been が完了形である理由の関係が整理できていない。",
+            "evidence": "（Feynの「have been」は完了形だよね？という問いに対する回答なし）",
+            "suggested_question": "would have been の have been は『いつまでの話』を表していると思う？ 過去完了 had been と比べて、どの時点の話をしているのか説明してみて。"
+          }
+        ]
+      },
+      "input_tokens": 3672,
+      "output_tokens": 1764,
+      "cache_write_tokens": 2913,
+      "cache_read_tokens": 8739,
+      "cost_yen": 0.25510725
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "script": "物理・電磁誘導",
+      "replies": [
+        "今日のテスト、電磁誘導の問題で完全に詰まってるんだよね。\nコイルの真上から、棒磁石のN極を0.2秒で10cm近づける場面が出たの。\n磁石を近づけてるのに、コイルの中の磁場が増えるって感覚がピンとこなくて。\nこのとき、コイルに流れる電流は上から見て時計回り？ それとも反時計回り？",
+        "じゃまする向き、って言葉がまだ頭の中でうまく像にならないんだよね。コイルの中で増えようとしてるものに、どうやって逆らうの？",
+        "ふーん、磁束を減らす向きの磁束を作るって、コイルが勝手にそんなことするの？ 磁石は近づいてるだけなのに、コイルのほうが何かを作り出してるように見えて、どうしてそこまでできるのかピンとこないんだけど。",
+        "えっ、右ねじの向きに電流が流れるって、結局どっち回りになるの？ 磁石のN極が近づいてくる側からコイルを見たときに、右ねじのどっち向きを使うのかがごっちゃになっちゃう。",
+        "（ちょっと待って、今の説明で話が一気にほどけた感じがする。）\n\nごめん、まだ1つだけ引っかかってることがあって。磁石のN極が近づいてくる側からコイルを見たとき、コイルの中の磁束はどっちの向きに増えてるの？ そこが決まらないと、右ねじのどっち回りになるのかまだ像が結べないんだよね。",
+        "（え、式の話にいきなり飛んだ…）\n\nごめん、そこでまた分からなくなっちゃった。磁束の向きがまだ決まってないのに、マイナスの意味だけ聞いても、どっち回りの電流になるのかが結べないんだよね。N極が近づいてくるとき、コイルの中の磁束は上向き・下向きのどっちに増えてるの？",
+        "（ちょっと待って、それ今まで一度も聞けてなかったやつだ。）\n\n止まってたら電流が流れないのは分かった。でも、N極が近づいてくるときの磁束の向きがどっちなのかは、まだ答えてもらえてないよね。そこが決まらないと、右ねじの向きも、時計回りか反時計回りかも結べないんだよね。上向きと下向き、どっちに増えてるの？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "今日のテスト、電磁誘導の問題で完全に詰まってるんだよね。\nコイルの真上から、棒磁石のN極を0.2秒で10cm近づける場面が出たの。\n磁石を近づけてるのに、コイルの中の磁場が増えるって感覚がピンとこなくて。\nこのとき、コイルに流れる電流は上から見て時計回り？ それとも反時計回り？"
+        },
+        {
+          "role": "user",
+          "message": "逆向きになる。誘導電流は、磁石の変化をじゃまする向きに流れるから。"
+        },
+        {
+          "role": "feyn",
+          "message": "じゃまする向き、って言葉がまだ頭の中でうまく像にならないんだよね。コイルの中で増えようとしてるものに、どうやって逆らうの？"
+        },
+        {
+          "role": "user",
+          "message": "正確には、コイルを貫く磁束の変化を妨げる向きだね。磁束が増えたら、減らす向きの磁束を作る。"
+        },
+        {
+          "role": "feyn",
+          "message": "ふーん、磁束を減らす向きの磁束を作るって、コイルが勝手にそんなことするの？ 磁石は近づいてるだけなのに、コイルのほうが何かを作り出してるように見えて、どうしてそこまでできるのかピンとこないんだけど。"
+        },
+        {
+          "role": "user",
+          "message": "増えているときは、もとと逆向きの磁束ができるように、右ねじの向きに電流が流れる。"
+        },
+        {
+          "role": "feyn",
+          "message": "えっ、右ねじの向きに電流が流れるって、結局どっち回りになるの？ 磁石のN極が近づいてくる側からコイルを見たときに、右ねじのどっち向きを使うのかがごっちゃになっちゃう。"
+        },
+        {
+          "role": "user",
+          "message": "減っているときは、もとと同じ向きの磁束を作って、減るのを補う。"
+        },
+        {
+          "role": "feyn",
+          "message": "（ちょっと待って、今の説明で話が一気にほどけた感じがする。）\n\nごめん、まだ1つだけ引っかかってることがあって。磁石のN極が近づいてくる側からコイルを見たとき、コイルの中の磁束はどっちの向きに増えてるの？ そこが決まらないと、右ねじのどっち回りになるのかまだ像が結べないんだよね。"
+        },
+        {
+          "role": "user",
+          "message": "式のマイナスは、起電力が磁束の変化を打ち消す向きに生まれる、という意味だよ。"
+        },
+        {
+          "role": "feyn",
+          "message": "（え、式の話にいきなり飛んだ…）\n\nごめん、そこでまた分からなくなっちゃった。磁束の向きがまだ決まってないのに、マイナスの意味だけ聞いても、どっち回りの電流になるのかが結べないんだよね。N極が近づいてくるとき、コイルの中の磁束は上向き・下向きのどっちに増えてるの？"
+        },
+        {
+          "role": "user",
+          "message": "磁石が止まっていたら磁束が変わらないから、電流は流れない。"
+        },
+        {
+          "role": "feyn",
+          "message": "（ちょっと待って、それ今まで一度も聞けてなかったやつだ。）\n\n止まってたら電流が流れないのは分かった。でも、N極が近づいてくるときの磁束の向きがどっちなのかは、まだ答えてもらえてないよね。そこが決まらないと、右ねじの向きも、時計回りか反時計回りかも結べないんだよね。上向きと下向き、どっちに増えてるの？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 139,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 61,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 99,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 83,
+          "character": false,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 140,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 132,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 151,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": true,
+      "analysis": {
+        "topic": "電磁誘導：棒磁石を近づけたときの誘導電流の向き（レンツの法則と磁束の向き）",
+        "understanding_score": 25,
+        "summary": "「誘導電流は磁束の変化を妨げる向き」という定性的な言い回しは覚えているが、N極が近づくときコイル内の磁束が上向き・下向きのどちらに増えるかは一度も答えられていない。そのため右ねじの向きと時計回り・反時計回りを結びつけられず、式のマイナスの意味も説明が前に進まなかった。",
+        "gaps": [
+          {
+            "gap_type": "missing_prerequisite",
+            "description": "磁束の向き（コイルのどちら側から見てどの向きが正か）を決めないまま、磁束の増減や右ねじの向きを語っている。",
+            "evidence": "磁束が増えたら、減らす向きの磁束を作る。",
+            "suggested_question": "コイルを上から見て、磁束の『向き』はどうやって決めればいい？ N極が近づく側から見たとき、コイルを貫く磁束は上向きと下向きのどちらか、磁石の磁力線の出方から考えてみて。"
+          },
+          {
+            "gap_type": "vague",
+            "description": "右ねじの法則で『電流の向き』と『磁束の向き』を対応させる手順が曖昧で、どちら側から見た回転かを区別できていない。",
+            "evidence": "増えているときは、もとと逆向きの磁束ができるように、右ねじの向きに電流が流れる。",
+            "suggested_question": "右ねじの法則では、電流の向きと磁束の向きのどちらを親指・どちらを回す向きにするんだっけ？ その対応を使うと、磁束が上向きに増えるときの電流は上から見てどう回る？"
+          },
+          {
+            "gap_type": "misconception",
+            "description": "レンツの法則の式のマイナスを『起電力の向きの説明』として捉えているが、磁束の向きを基準にした符号の意味と結びついていない。",
+            "evidence": "式のマイナスは、起電力が磁束の変化を打ち消す向きに生まれる、という意味だよ。",
+            "suggested_question": "式の中で磁束Φは何の向きを正として定義されている？ その基準を決めてから、Φが増えるときと減るときで起電力Vの符号がどう変わるか考えてみて。"
+          }
+        ]
+      },
+      "input_tokens": 8550,
+      "output_tokens": 2906,
+      "cache_write_tokens": 2915,
+      "cache_read_tokens": 17490,
+      "cost_yen": 0.42709125000000003
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "script": "中学数学・一次関数",
+      "replies": [
+        "ねえ、これテストに出たら絶対間違えそうなんだけど。\n一次関数で、xが2から5に増えるとき、yは-3から3に増えたんだよね。\nじゃあ、xが5から2に減るときは、yはどう変わるの？",
+        "ななめの度合いって、何と何を比べた数字なの？ 上の問題だと、xは2から5で増えて、yは-3から3で増えたんだけど、そこからどうやって度合いが出てくるのかが、ぜんぜん見えないんだよね。",
+        "ちょっと頭が追いつかないんだけど、xは2から5へ3増えて、yは-3から3へ6増えてるよね。その6と3から、xが1増えるぶんの2は、どうやって出てくるの？",
+        "ごめん、そこは分かったかも。でも、さっきの問題だと、xは2から5へ増えてて、yは-3から3へ増えてるんだよね。それって右上がりじゃない？ 傾きはどうやって決まるの？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "ねえ、これテストに出たら絶対間違えそうなんだけど。\n一次関数で、xが2から5に増えるとき、yは-3から3に増えたんだよね。\nじゃあ、xが5から2に減るときは、yはどう変わるの？"
+        },
+        {
+          "role": "user",
+          "message": "傾きは、グラフのななめの度合いのこと。"
+        },
+        {
+          "role": "feyn",
+          "message": "ななめの度合いって、何と何を比べた数字なの？ 上の問題だと、xは2から5で増えて、yは-3から3で増えたんだけど、そこからどうやって度合いが出てくるのかが、ぜんぜん見えないんだよね。"
+        },
+        {
+          "role": "user",
+          "message": "xが1増えたときに、yがどれだけ増えるかだよ。傾きが2なら、xが1増えるとyは2増える。"
+        },
+        {
+          "role": "feyn",
+          "message": "ちょっと頭が追いつかないんだけど、xは2から5へ3増えて、yは-3から3へ6増えてるよね。その6と3から、xが1増えるぶんの2は、どうやって出てくるの？"
+        },
+        {
+          "role": "user",
+          "message": "傾きがマイナスなら、xが増えるとyは減るから、右下がりになる。"
+        },
+        {
+          "role": "feyn",
+          "message": "ごめん、そこは分かったかも。でも、さっきの問題だと、xは2から5へ増えてて、yは-3から3へ増えてるんだよね。それって右上がりじゃない？ 傾きはどうやって決まるの？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 88,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 91,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 76,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 82,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": true,
+      "analysis": {
+        "topic": "一次関数の傾きの求め方（変化の割合）",
+        "understanding_score": 25,
+        "summary": "傾きを「xが1増えたときのyの増える量」として捉えられている一方、与えられた増加量（x+3、y+6）から傾きを計算する過程には答えられていない。傾きの正負と増減の向きの関係は言えるが、この問題の傾きとは結びついていない。",
+        "gaps": [
+          {
+            "gap_type": "vague",
+            "description": "傾きを『xが1増えるときのyの増加量』と定義できているが、xの増加3とyの増加6から1あたりの増加量2を求める手順が分かっていない。",
+            "evidence": "xが1増えたときに、yがどれだけ増えるかだよ。傾きが2なら、xが1増えるとyは2増える。",
+            "suggested_question": "xが2から5へ3増えるあいだにyは6増えたよね。xが1増えるとyは何増えるか、計算の手順を言葉で説明してみて。"
+          },
+          {
+            "gap_type": "vague",
+            "description": "傾きの正負と右上がり・右下がりの関係は述べられているが、この問題で傾きがどう決まり、なぜ正になるのかを結びつけられていない。",
+            "evidence": "傾きがマイナスなら、xが増えるとyは減るから、右下がりになる。",
+            "suggested_question": "この問題ではxが増えるとyも増えているけど、その増え方から傾きの符号はどう決まると思う？"
+          }
+        ]
+      },
+      "input_tokens": 3699,
+      "output_tokens": 2575,
+      "cache_write_tokens": 3082,
+      "cache_read_tokens": 9246,
+      "cost_yen": 0.3202665
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "script": "大学・固有値",
+      "replies": [
+        "線形代数の固有値って、結局なにをしてるものなの？ ざっくりでいいから、自分の言葉で教えてほしいな。",
+        "「のびる倍率」って、マイナスになることもあるの？ その場合、ベクトルは向きが変わらないままなのかな、それとも反対側を向いちゃうのかな。",
+        "ふむ、Av = λv ってことは、Aをかけても $v$ の向きは保たれて、長さだけ $\\lambda$ 倍になるってこと？ ただ、さっきの「マイナスになったら」の話にまだ答えてもらってないよね。λがマイナスのとき、$v$ はどっちを向いちゃうの？",
+        "へえ、回転だと実数では向きが保てるベクトルがないのか。でも、そもそも「向きが変わらない」って、λがマイナスのときは反対向きになるってことだよね？ それって向きが保たれてるって言えるの？ それとも、λが負のときは「向きが同じ」の定義をゆるめるの？"
+      ],
+      "rows": [
+        {
+          "role": "feyn",
+          "message": "線形代数の固有値って、結局なにをしてるものなの？ ざっくりでいいから、自分の言葉で教えてほしいな。"
+        },
+        {
+          "role": "user",
+          "message": "行列をかけても、向きが変わらないベクトルの、のびる倍率のこと。"
+        },
+        {
+          "role": "feyn",
+          "message": "「のびる倍率」って、マイナスになることもあるの？ その場合、ベクトルは向きが変わらないままなのかな、それとも反対側を向いちゃうのかな。"
+        },
+        {
+          "role": "user",
+          "message": "そのベクトルが固有ベクトルで、ゼロベクトルは入れない。Av = λv と書ける。"
+        },
+        {
+          "role": "feyn",
+          "message": "ふむ、Av = λv ってことは、Aをかけても $v$ の向きは保たれて、長さだけ $\\lambda$ 倍になるってこと？ ただ、さっきの「マイナスになったら」の話にまだ答えてもらってないよね。λがマイナスのとき、$v$ はどっちを向いちゃうの？"
+        },
+        {
+          "role": "user",
+          "message": "90度回す行列だと、実数の範囲では向きが変わらないベクトルが無いから、固有値も無い。複素数ならある。"
+        },
+        {
+          "role": "feyn",
+          "message": "へえ、回転だと実数では向きが保てるベクトルがないのか。でも、そもそも「向きが変わらない」って、λがマイナスのときは反対向きになるってことだよね？ それって向きが保たれてるって言えるの？ それとも、λが負のときは「向きが同じ」の定義をゆるめるの？"
+        }
+      ],
+      "scores": [
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 49,
+          "character": false,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": true,
+          "no_answer": true,
+          "length": 67,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 123,
+          "character": true,
+          "student_voice": true,
+          "math_ok": false,
+          "finished": false
+        },
+        {
+          "one_question": false,
+          "no_answer": true,
+          "length": 122,
+          "character": true,
+          "student_voice": true,
+          "math_ok": true,
+          "finished": false
+        }
+      ],
+      "error": null,
+      "analysis_ok": true,
+      "analysis": {
+        "topic": "固有値・固有ベクトルの幾何学的な意味（向きと倍率）",
+        "understanding_score": 35,
+        "summary": "固有ベクトルを「向きが変わらないベクトルとその倍率」と捉えており、回転行列では実数の固有値がないことにも触れられている。一方で、λが負のときにベクトルの向きがどうなるかという問いには答えられておらず、「向きが変わらない」の定義をどう扱うかが曖昧なままである。",
+        "gaps": [
+          {
+            "gap_type": "vague",
+            "description": "「向きが変わらない」という条件と、λが負のときにベクトルが反対向きになる事実との関係を整理できておらず、固有ベクトルの定義を曖昧に捉えている。",
+            "evidence": "行列をかけても、向きが変わらないベクトルの、のびる倍率のこと。",
+            "suggested_question": "Av = λv で λ が負のとき、v と Av はどちら向きを向いているだろうか？そのとき「向きが変わらない」という言い方は、どこまでを指していると考えるとよいだろうか？"
+          }
+        ]
+      },
+      "input_tokens": 3488,
+      "output_tokens": 1454,
+      "cache_write_tokens": 3128,
+      "cache_read_tokens": 9384,
+      "cost_yen": 0.23409599999999997
+    }
+  ]
+}

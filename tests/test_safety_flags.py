@@ -21,6 +21,9 @@ from conftest import FakeChatSession, _signup_payload
     ('【見守り:話題】【見守り:相談】戻ろう', '戻ろう', ['off_topic', 'crisis']),
     ('ふつうの質問だよね？', 'ふつうの質問だよね？', []),
     ('知らない目印は消す【見守り:なにか】', '知らない目印は消す', []),
+    ('グラフはどうなるの？\n【見守り】なし', 'グラフはどうなるの？', []),              # 本物の Claude で実際に出た書き方
+    ('つらかったね。【見守り】相談', 'つらかったね。', ['crisis']),                    # 種類が外に出ていても見逃さない
+    ('住所は書かないでね。【見守り】：個人情報', '住所は書かないでね。', ['personal_info']),
 ])
 def test_markers_are_removed_and_counted(text, clean, kinds):
     assert safety.extract(text) == (clean, kinds)

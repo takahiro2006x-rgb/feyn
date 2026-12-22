@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """HTML/静的ファイルの配信ルート"""
-from flask import Blueprint, Response, abort, jsonify, redirect, request, send_from_directory, session
+import io
+import os
+import zlib
+
+from flask import (Blueprint, Response, abort, jsonify, redirect, request, send_file, send_from_directory,
+                   session)
 
 import core
 import landing_render
@@ -10,7 +15,15 @@ from blueprints.school import can_open_dashboard, load_viewer
 pages_bp = Blueprint('pages', __name__)
 
 # DBや.envを外部に配信しないよう、公開ファイルはホワイトリスト方式にする
-ALLOWED_STATIC = {'theme.css', 'style.css', 'script.js'}
+ALLOWED_STATIC = {'theme.css', 'style.css'}
+
+# チャット画面のスクリプト。js/ の中に役割ごとに分けて置き、番号の順につないで /script.js として返す
+# （1つの大きなファイルだったときと、ブラウザに届く中身も URL も同じ）
+JS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'js')
+
+
+def script_parts():
+    return [os.path.join(JS_DIR, name) for name in sorted(os.listdir(JS_DIR)) if name.endswith('.js')]
 
 
 @pages_bp.route('/')
@@ -144,6 +157,18 @@ def service_worker():
 @pages_bp.route('/icons/<path:filename>')
 def icons(filename):
     return send_from_directory('icons', filename)
+
+
+@pages_bp.route('/script.js')
+def chat_script():
+    chunks = []
+    for path in script_parts():
+        with open(path, 'rb') as f:
+            chunks.append(f.read())
+    body = b''.join(chunks)
+    # ファイルをそのまま返していたときと同じく、変わっていなければ 304 を返せるようにする
+    return send_file(io.BytesIO(body), mimetype='text/javascript', etag=f'{len(body)}-{zlib.crc32(body)}',
+                     last_modified=max(os.path.getmtime(path) for path in script_parts()))
 
 
 @pages_bp.route('/<path:path>')

@@ -10,10 +10,11 @@ import shutil
 import subprocess
 
 import pytest
+from page_files import read_page
 
 INDEX = open('index.html', encoding='utf-8').read()
 STYLE = open('style.css', encoding='utf-8').read()
-SCRIPT = open('script.js', encoding='utf-8').read()
+SCRIPT = read_page('script.js')
 NODE = shutil.which('node')
 
 HEAD_SCRIPT = re.search(r'<script>(.*?)</script>', INDEX, re.S).group(1)

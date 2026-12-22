@@ -13,6 +13,7 @@ import pytest
 import core
 import minors
 from conftest import TEST_TEACHER_CODE, _signup_payload
+from page_files import read_page
 
 TODAY = date(2026, 12, 10)
 
@@ -187,7 +188,7 @@ def test_screens_ask_for_birth_and_consent():
         assert needle in login
     index = open('index.html', encoding='utf-8').read()
     assert 'id="birthModal"' in index and 'id="birthConsent"' in index
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     assert '/api/profile/birth' in js and 'user.needs_birth_info' in js and 'data.birth_required' in js
     # 画面とサーバーで同じ数え方（誕生月の間はまだその歳ではない）
     assert 'if (today.getMonth() + 1 <= month) age -= 1;' in js and 'if (today.getMonth() + 1 <= month) age -= 1;' in login

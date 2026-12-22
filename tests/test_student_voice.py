@@ -10,6 +10,7 @@ import pytest
 import curriculum
 import tutoring
 from test_compare_providers import cp
+from page_files import read_page
 
 NODE = shutil.which('node')
 GAP = {'topic': '電磁誘導', 'gap_type': 'vague', 'description': 'x', 'suggested_question': 'y'}
@@ -69,7 +70,7 @@ def test_scenarios_cover_every_school_and_use_real_units():
 
 @pytest.mark.skipif(NODE is None, reason='Node.js が無い環境ではスキップ')
 def test_math_field_notation_becomes_plain_latex():
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     part = js[js.index('const MATHLIVE_MACROS'):js.index('function renderMath(el)')]
     cases = {r'-\frac{\differentialD\phi}{\differentialD t}': r'-\frac{d\phi}{dt}',
              r'\int f\cdot\differentialD x': r'\int f\cdot dx',
@@ -84,7 +85,7 @@ def test_math_field_notation_becomes_plain_latex():
 
 def test_old_records_with_that_notation_are_shown_correctly():
     for page in ('script.js', 'mypage.html', 'student_detail.html'):
-        text = open(page, encoding='utf-8').read()
+        text = read_page(page)
         assert "'\\\\differentialD': 'd'" in text and 'macros: { ...MATHLIVE_MACROS }' in text, page
 
 

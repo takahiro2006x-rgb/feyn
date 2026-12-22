@@ -4,6 +4,7 @@
 import gap_analyzer
 import tutoring
 from conftest import FakeChatSession
+from page_files import read_page
 
 ANALYSIS = {
     'topic': '慣性の法則',
@@ -40,7 +41,7 @@ def test_complete_without_analysis_still_returns_labels(student_client, monkeypa
 
 def test_chat_page_has_the_result_dialog():
     html = open('index.html', encoding='utf-8').read()
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     assert 'id="resultOverlay"' in html and 'id="resultCard"' in html
     assert 'function showResult' in js
     # 復習で聞く問いは、結果画面に先に出さない

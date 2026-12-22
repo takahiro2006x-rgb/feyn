@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 import pytest
+from page_files import read_page
 
 NODE = shutil.which('node')
 pytestmark = pytest.mark.skipif(NODE is None, reason='Node.js が無い環境ではスキップ')
@@ -32,7 +33,7 @@ BROKEN = "({ ok: false, status: 502, json: async () => JSON.parse('<html>') })" 
 
 
 def _cut(path, start, end):
-    src = open(path, encoding='utf-8').read()
+    src = read_page(path)
     part = src[src.index(start):]
     return part[:part.index(end) + len(end)]
 

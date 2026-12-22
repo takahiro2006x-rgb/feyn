@@ -11,6 +11,7 @@ import ai_config
 import core
 import minors
 from conftest import _signup_payload
+from page_files import read_page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TODAY = date(2026, 12, 10)
@@ -103,7 +104,7 @@ def test_public_config_and_screens(client, monkeypatch):
     assert client.get('/api/public-config').get_json() == {'allow_minors': False, 'billing_enabled': False}
     login = open(os.path.join(ROOT, 'login.html'), encoding='utf-8').read()
     assert 'id="minorsClosedNote"' in login and minors.MINORS_CLOSED_MESSAGE in login
-    js = open(os.path.join(ROOT, 'script.js'), encoding='utf-8').read()
+    js = read_page('script.js')
     assert 'data.minors_closed' in js
 
 
@@ -148,5 +149,5 @@ def test_webhook_still_works_when_billing_is_off(client, monkeypatch):
 def test_app_screens_hide_upsell_when_billing_is_off():
     mypage = open(os.path.join(ROOT, 'mypage.html'), encoding='utf-8').read()
     assert '} else if (!billingEnabled) {' in mypage and 'Boolean(data.billing_enabled)' in mypage
-    js = open(os.path.join(ROOT, 'script.js'), encoding='utf-8').read()
+    js = read_page('script.js')
     assert "step.text.replace('有料プランなら無制限です。', '')" in js

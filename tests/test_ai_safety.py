@@ -4,6 +4,7 @@ import pytest
 
 import core
 import tutoring
+from page_files import read_page
 
 GAP = {'topic': '慣性', 'gap_type': 'vague', 'description': 'x', 'suggested_question': 'y'}
 
@@ -47,6 +48,6 @@ def test_chat_screen_always_says_feyn_is_an_ai():
 
 
 def test_onboarding_mentions_ai():
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     start = js.index('const ONBOARDING_STEPS')
     assert 'AI（人工知能）' in js[start:js.index('];', start)]

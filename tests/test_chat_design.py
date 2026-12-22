@@ -7,11 +7,12 @@ import shutil
 import subprocess
 
 import pytest
+from page_files import read_page
 
 HTML = open('index.html', encoding='utf-8').read()
 CSS = open('style.css', encoding='utf-8').read()
 THEME = open('theme.css', encoding='utf-8').read()
-JS = open('script.js', encoding='utf-8').read()
+JS = read_page('script.js')
 NODE = shutil.which('node')
 
 
@@ -129,7 +130,7 @@ def test_messages_in_script_have_no_emoji():
     """画面に出す文（お知らせ・エラー・音声入力の案内）に絵文字を使わない。見出しの文字で区別する（addNotice）"""
     emoji = re.compile('[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]')
     for name in ('script.js', 'index.html', 'student_detail.html'):
-        text = open(name, encoding='utf-8').read()
+        text = read_page(name)
         assert not emoji.search(text), (name, emoji.search(text).group(0))
     assert 'function addNotice(' in JS and "addNotice(data.error, { error: true })" in JS
     assert '.bubble.notice' in open('style.css', encoding='utf-8').read()

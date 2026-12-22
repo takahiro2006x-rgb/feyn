@@ -12,6 +12,7 @@ import gap_analyzer
 import landing_render
 import safety
 import tutoring
+from page_files import read_page
 
 OLD_SUBJECTS = ['物理', '数学', '英語', '化学', '生物', '国語', '歴史']
 
@@ -61,7 +62,7 @@ def test_every_unit_is_short_enough_and_unique_in_its_subject():
 
 def test_pages_have_no_list_of_their_own():
     for name in ('script.js', 'dashboard.html', 'index.html'):
-        text = open(name, encoding='utf-8').read()
+        text = read_page(name)
         assert 'UNIT_CURRICULUM' not in text and '微分・積分' not in text and '力学' not in text, name
 
 

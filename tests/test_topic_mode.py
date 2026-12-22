@@ -12,6 +12,7 @@ import core
 import llm
 import tutoring
 from conftest import FakeChatSession
+from page_files import read_page
 
 
 @pytest.fixture
@@ -131,7 +132,7 @@ def test_topic_mode_counts_in_the_teachers_metrics(student_client, teacher_clien
 # ---------- 画面 ----------
 
 def test_screens_offer_the_topic_mode():
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     assert "label: '説明したいことを入力する'" in js
     assert 'function showTopicInput(' in js and 'settings.topic = topic' in js
     assert 'const TOPIC_MAX_LENGTH = 50' in js and tutoring.TOPIC_MAX_LENGTH == 50

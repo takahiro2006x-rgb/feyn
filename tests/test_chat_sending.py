@@ -8,8 +8,9 @@ import shutil
 import subprocess
 
 import pytest
+from page_files import read_page
 
-JS = open('script.js', encoding='utf-8').read()
+JS = read_page('script.js')
 NODE = shutil.which('node')
 needs_node = pytest.mark.skipif(NODE is None, reason='Node.js が無い環境ではスキップ')
 

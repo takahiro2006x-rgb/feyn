@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 import pytest
+from page_files import read_page
 
 NODE = shutil.which('node')
 pytestmark = pytest.mark.skipif(NODE is None, reason='Node.js が無い環境ではスキップ')
@@ -71,7 +72,7 @@ console.log(JSON.stringify(out));
 
 
 def _run(supported):
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     code = js[js.index(START):js.index(END)]
     program = HARNESS.replace('SUPPORTED', 'true' if supported else 'false').replace('CODE', code)
     result = subprocess.run([NODE, '-e', program], capture_output=True, text=True, encoding='utf-8', timeout=30)
@@ -101,7 +102,7 @@ def test_privacy_notice_is_shown_once_and_errors_are_explained():
 
 
 def test_sending_stops_voice_input_first():
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     send = js[js.index('async function sendMessage()'):]
     assert send.index('stopVoiceInput()') < send.index('textarea.value.trim()')
     html = open('index.html', encoding='utf-8').read()

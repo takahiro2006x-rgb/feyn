@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from page_files import read_page
 
 PAGES = ['index.html', 'mypage.html', 'login.html', 'dashboard.html', 'student_detail.html',
          'tokushoho.html', 'privacy.html', 'terms.html']
@@ -41,7 +42,7 @@ def test_theme_toggle_does_not_float_over_the_form():
 
 
 def test_result_card_opens_at_the_top():
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     body = re.search(r'function showResult\(result\) \{(.*?)\n\}', js, flags=re.S).group(1)
     assert 'focus({ preventScroll: true })' in body
 
@@ -58,7 +59,7 @@ def test_slow_notice_is_on_the_chat_screen_and_starts_hidden():
     html = open('index.html', encoding='utf-8').read()
     tag = re.search(r'<div class="slow-notice" id="slowNotice"([^>]*)>', html).group(1)
     assert 'hidden' in tag and 'role="status"' in tag
-    js = open('script.js', encoding='utf-8').read()
+    js = read_page('script.js')
     assert 'SLOW_NOTICE_MS = 8000' in js
     # API 以外（画像・CSSなど）の読み込みでは出さない
     assert "startsWith('/api/')" in js.split('// ===== PWA')[0]

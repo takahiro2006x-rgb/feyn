@@ -53,7 +53,6 @@ const messagesEl   = document.getElementById('messages');
 const textarea     = document.querySelector('.input-area textarea');
 const sendBtn      = document.querySelector('.send-btn');
 const teacherInput = document.getElementById('teacherName');
-const diffSelect   = document.getElementById('difficulty');
 const subjectBadge = document.getElementById('subjectBadge');
 const charRole     = document.getElementById('charRole');
 const resetBtn     = document.querySelector('.reset-btn');
@@ -64,7 +63,7 @@ let sessionKey     = null;
 let isBusy         = false;
 let startAbortCtrl = null;
 let startInFlight  = false;  // /api/start が完了するまで次の開始を防ぐ（無料枠の無駄遣い対策）
-let currentSubject = '物理';
+let currentSubject = null;   // 科目の識別名（学校を選ぶまでは null）
 let reviewGapId    = null;  // 苦手ノートからの復習セッション中はギャップIDが入る
 let assignmentId   = null;  // 先生からの課題セッション中は課題IDが入る
 
@@ -86,67 +85,39 @@ function beginConversation() {
   return conversationId;
 }
 
-const SUBJECT_COLORS = {
-  '物理': { color: '#3B82F6', dark: '#1D4ED8' },
-  '数学': { color: '#8B5CF6', dark: '#6D28D9' },
-  '英語': { color: '#F97316', dark: '#C2410C' },
-  '化学': { color: '#10B981', dark: '#047857' },
-  '生物': { color: '#84CC16', dark: '#4D7C0F' },
-  '国語': { color: '#EF4444', dark: '#B91C1C' },
-  '歴史': { color: '#B45309', dark: '#78350F' },
-};
-
 // Feynのアイコン（LPのロゴと同じ、緑の丸に角帽）
 const FEYN_AVATAR = '<div class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 9.5 12 5l10 4.5L12 14z" fill="#FFFFFF"/>'
   + '<path d="M6.5 11.6V16c0 1.2 2.5 2.5 5.5 2.5s5.5-1.3 5.5-2.5v-4.4L12 14z" fill="#FFFFFF"/></svg></div>';
 
-// ===== 単元カリキュラム（科目 → 大分類 → 単元） =====
-const UNIT_CURRICULUM = {
-  '物理': {
-    '力学':   ['運動の法則', 'エネルギーと運動量', '円運動・万有引力', '単振動'],
-    '熱力学': ['熱と温度', '気体の性質', '熱力学の法則'],
-    '波動':   ['波の性質', '音', '光'],
-    '電磁気': ['電気', '磁気', '電磁誘導', '交流'],
-    '原子':   ['電子と光', '原子と原子核'],
-  },
-  '数学': {
-    '数学I':   ['数と式', '集合と命題', '二次関数', '図形と計量', 'データの分析'],
-    '数学II':  ['いろいろな式', '図形と方程式', '指数関数・対数関数', '三角関数', '微分・積分の考え方'],
-    '数学III': ['極限', '微分法', '積分法'],
-    '数学A':   ['図形の性質', '場合の数と確率', '数学と人間の活動'],
-    '数学B':   ['数列', '統計的な推測'],
-    '数学C':   ['ベクトル', '平面上の曲線と複素数平面'],
-  },
-  '英語': {
-    '文法':     ['時制', '仮定法', '関係詞', '比較', '不定詞・動名詞・分詞', '受動態', '話法'],
-    '構文・語法': ['倒置・強調・省略', '前置詞・句動詞', '接続詞'],
-  },
-  '化学': {
-    '理論化学': ['物質の構成', '化学結合', '物質量と化学反応式', '酸と塩基', '酸化還元', '化学反応と熱', '電池・電気分解', '反応速度・化学平衡'],
-    '無機化学': ['非金属元素', '金属元素とイオン'],
-    '有機化学': ['炭化水素', 'アルコール・カルボニル化合物', '芳香族化合物', '高分子化合物'],
-  },
-  '生物': {
-    '細胞と分子':   ['細胞の構造', '代謝', '遺伝情報の発現'],
-    '生殖と発生':   ['生殖', '発生のしくみ'],
-    '生物の体内環境': ['恒常性', '免疫'],
-    '生態と進化':   ['生態系', '進化と系統'],
-  },
-  '国語': {
-    '現代文': ['評論の読解', '小説の読解', '随筆の読解'],
-    '古文':   ['古文文法', '古文単語・古典常識'],
-    '漢文':   ['句法', '漢詩'],
-  },
-  '歴史': {
-    '日本史': ['原始・古代', '中世', '近世', '近代', '現代'],
-    '世界史': ['古代文明', '中世', '近世', '近代', '現代'],
-  },
-};
+// ===== 学校（中学・高校・大学）ごとの科目と単元 =====
+// 一覧はサーバーの curriculum.py の1か所にある（/api/curriculum）。ここには科目の名前を書かない。
+// 科目の識別名（id）は学校をまたいで重ならない（中学の数学は「中学数学」、画面の名前 label は「数学」）
+let curriculum   = null;   // { stages: [{ id, label, available, purposes, subjects }] }
+let schoolStage  = null;   // 選んでいる学校。まだ選んでいなければ null
+let studyPurpose = null;   // 受験（exam）・定期テスト（periodic）。大学は null
+
+function stageInfo(id) {
+  return (curriculum ? curriculum.stages : []).find(s => s.id === id) || null;
+}
+
+function subjectInfo(id) {
+  for (const stage of (curriculum ? curriculum.stages : [])) {
+    const found = stage.subjects.find(s => s.id === id);
+    if (found) return { ...found, stage: stage.id };
+  }
+  return null;
+}
+
+// 画面に出す科目の名前。選んでいる学校と違う科目（中学の復習など）は、見分けられるように識別名で出す
+function subjectLabel(id) {
+  const info = subjectInfo(id);
+  return info && (info.stage === schoolStage || !schoolStage) ? info.label : (id || '');
+}
 
 
 // ===== 科目カラー適用 =====
 function applySubjectColor(subject) {
-  const c = SUBJECT_COLORS[subject] || { color: '#58CC02', dark: '#46A302' };
+  const c = subjectInfo(subject) || { color: '#58CC02', dark: '#46A302' };
   document.documentElement.style.setProperty('--subject-color',      c.color);
   document.documentElement.style.setProperty('--subject-color-dark', c.dark);
 
@@ -161,31 +132,22 @@ function applySubjectColor(subject) {
 
 // ===== キャラパネル更新 =====
 function updateCharPanel(subject) {
-  subjectBadge.textContent = subject;   // 科目の色は、名前の横の小さな点で見せる（style.css）
-  charRole.textContent     = `${subject}を教わる生徒役`;
+  const label = subjectLabel(subject);
+  subjectBadge.textContent = label;     // 科目の色は、名前の横の小さな点で見せる（style.css）
+  charRole.textContent     = `${label === '大学' ? '大学の内容' : label}を教わる生徒役`;
   applySubjectColor(subject);
   updateStatsDisplay();
 }
 
 
-// ===== 試験の種類を、この端末に覚えておく（開き直しても「大学受験」に戻らないように） =====
-const DIFFICULTY_KEY = 'feynDifficulty';
-try {
-  const saved = localStorage.getItem(DIFFICULTY_KEY);
-  // 選択肢から外したもの（中学受験など）が残っていても、今ある選択肢だけを使う
-  if ([...diffSelect.options].some(o => o.value === saved)) diffSelect.value = saved;
-} catch (e) { /* 保存できない環境では、いつもの「大学受験」から始める */ }
-diffSelect.addEventListener('change', () => {
-  try { localStorage.setItem(DIFFICULTY_KEY, diffSelect.value); } catch (e) { /* 次に開いたとき選び直すだけ */ }
-});
-
-
 // ===== 設定値を読む =====
 function getSettings() {
   const settings = {
-    subject:      currentSubject,
-    difficulty:   diffSelect.value,
-    teacher_name: teacherInput.value.trim() || '先生',
+    subject:       currentSubject,
+    // 復習・課題は、学校を選ぶ前でも始められる（学校は科目から決まる）
+    school_stage:  schoolStage || (subjectInfo(currentSubject) || {}).stage,
+    study_purpose: studyPurpose,
+    teacher_name:  teacherInput.value.trim() || '先生',
   };
   if (reviewGapId)  settings.gap_id        = reviewGapId;
   if (assignmentId) settings.assignment_id = assignmentId;
@@ -447,15 +409,16 @@ function updateStatsDisplay() {
   const el = document.getElementById('statsDisplay');
   if (!el) return;
   const count = subjectStats[currentSubject] || 0;
-  el.textContent = `${currentSubject}のクリア ${count}回`;
+  el.textContent = currentSubject ? `${subjectLabel(currentSubject)}のクリア ${count}回` : '';
 }
 
 
 // ===== 単元選択（科目を開いたら最初に表示する） =====
 // clear:false を渡すと、既存の会話を消さずに選択肢メッセージを末尾に追加する
+// pressed を渡したボタンは「今選んでいるもの」として見せる（true のときだけ印が付く）
 function renderPicker(promptText, buttons, { clear = true } = {}) {
   if (clear) messagesEl.innerHTML = '';
-  const btnHtml = buttons.map((b, i) => `<button class="quick-reply" data-idx="${i}">${escText(b.label)}</button>`).join('');
+  const btnHtml = buttons.map((b, i) => `<button class="quick-reply" data-idx="${i}"${b.pressed === undefined ? '' : ` aria-pressed="${b.pressed}"`}>${escText(b.label)}</button>`).join('');
   const el = document.createElement('div');
   el.classList.add('message', 'feyn', 'pop-in');
   el.innerHTML = `${FEYN_AVATAR}<div class="bubble">${promptText}<div class="quick-replies">${btnHtml}</div></div>`;
@@ -479,13 +442,7 @@ function showAssignmentPicker(assignments) {
   const buttons = assignments.map(a => ({
     label: `${a.subject}${a.unit ? '・' + a.unit : '（おまかせ）'}`,
     onClick: () => {
-      const btn = document.querySelector(`.subject[data-subject="${a.subject}"]`);
-      if (btn) {
-        document.querySelectorAll('.subject').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentSubject = btn.dataset.subject;
-        updateCharPanel(currentSubject);
-      }
+      setSubject(a.subject);
       assignmentId = a.id;
       startSession(a.unit || undefined);
     },
@@ -497,12 +454,21 @@ function showAssignmentPicker(assignments) {
 }
 
 function showUnitPicker(subject) {
+  const stage = stageInfo(schoolStage);
+  if (!stage) { showStagePicker(); return; }
+  // 復習や課題のあとなど、選んでいる学校に無い科目から戻ってきたら、その学校の最初の科目にする
+  if (!stage.subjects.some(s => s.id === subject)) subject = stage.subjects[0].id;
+  setSubject(subject);
+
   beginConversation();
   assignmentId = null;
   hintBtn.disabled   = true;
   revealBtn.disabled = true;
 
-  const categories = Object.keys(UNIT_CURRICULUM[subject] || {});
+  // 大学は科目も単元も決めないので、すぐに「説明したいこと」の入力欄を出す
+  if (!stage.purposes.length) { showTopicInput(subject, { first: true }); return; }
+
+  const categories = subjectInfo(subject).categories.map(c => c.label);
   const buttons = [
     { label: 'Feynにおまかせ', onClick: () => startSession() },
     { label: '説明したいことを入力する', onClick: () => showTopicInput(subject) },
@@ -513,7 +479,7 @@ function showUnitPicker(subject) {
 }
 
 function showUnitSubPicker(subject, category) {
-  const units = (UNIT_CURRICULUM[subject] || {})[category] || [];
+  const units = subjectInfo(subject).categories.find(c => c.label === category).units;
   const buttons = [
     { label: 'この中でおまかせ', onClick: () => startSession(category) },
     ...units.map(u => ({ label: u, onClick: () => startSession(u) })),
@@ -525,27 +491,23 @@ function showUnitSubPicker(subject, category) {
 
 // ===== テーマ指定（説明したいことを自分で入力して始める） =====
 const TOPIC_MAX_LENGTH = 50;   // サーバー（tutoring.TOPIC_MAX_LENGTH）と同じ
-const TOPIC_EXAMPLES = {
-  '物理': '運動量保存則', '数学': '三平方の定理', '英語': '仮定法過去', '化学': 'ルシャトリエの原理',
-  '生物': '光合成のしくみ', '国語': '係り結び', '歴史': '鎌倉幕府の成立',
-};
-
-function showTopicInput(subject) {
+// first: 大学のときのように、これが最初の画面（戻る先が無い。写真のボタンを一緒に出す）
+function showTopicInput(subject, { first = false } = {}) {
   messagesEl.innerHTML = '';
   const el = document.createElement('div');
   el.classList.add('message', 'feyn', 'pop-in');
   el.innerHTML = `
     ${FEYN_AVATAR}
     <div class="bubble">
-      今日は何を説明してくれる？公式・定理・用語・しくみなど、説明できるようになりたいことを書いてね。
+      ${first ? '今日は何を説明してくれる？分野とテーマを書いてね。' : '今日は何を説明してくれる？公式・定理・用語・しくみなど、説明できるようになりたいことを書いてね。'}
       <form class="topic-form" id="topicForm" novalidate>
         <label class="visually-hidden" for="topicInput">説明したいこと</label>
         <input id="topicInput" type="text" maxlength="${TOPIC_MAX_LENGTH}" autocomplete="off" enterkeyhint="go"
-               placeholder="例: ${escText(TOPIC_EXAMPLES[subject] || '説明したいこと')}">
+               placeholder="例: ${escText((subjectInfo(subject) || {}).example || '説明したいこと')}">
         <div class="topic-error" id="topicError" role="alert"></div>
         <div class="quick-replies">
           <button type="submit" class="quick-reply" id="topicStartBtn">これを説明する</button>
-          <button type="button" class="quick-reply" id="topicBackBtn">← 戻る</button>
+          <button type="button" class="quick-reply" id="topicBackBtn">${first ? '今解いてる問題を写真で見せる' : '← 戻る'}</button>
         </div>
       </form>
     </div>
@@ -561,9 +523,9 @@ function showTopicInput(subject) {
     el.querySelectorAll('button, input').forEach(b => b.disabled = true);
     startSession(undefined, { topic });
   });
-  el.querySelector('#topicBackBtn').addEventListener('click', () => showUnitPicker(subject));
+  el.querySelector('#topicBackBtn').addEventListener('click', () => (first ? showPhotoUploadPrompt() : showUnitPicker(subject)));
   scrollToMessage(el);
-  input.focus({ preventScroll: true });
+  if (!first) input.focus({ preventScroll: true });   // 開いただけでキーボードが出ないように、押して開いたときだけ
 }
 
 
@@ -785,7 +747,7 @@ function resultHtml(result) {
 
   let html = `
     <div class="result-head">
-      <div class="result-title" id="resultTitle">${escText(result.subject)} クリア！</div>
+      <div class="result-title" id="resultTitle">${escText(subjectLabel(result.subject))} クリア！</div>
       ${a && a.topic ? `<div class="result-topic">テーマ：${escText(a.topic)}</div>` : ''}
     </div>`;
   if (badges.length) {
@@ -896,7 +858,7 @@ async function sendMessage() {
   // 返事を待つ間に科目や会話が変わってもよいように、送ったときの値を覚えておく
   const conv = conversationId;
   const sent = {
-    subject: currentSubject, difficulty: diffSelect.value,
+    subject: currentSubject,
     gap_id: reviewGapId, assignment_id: assignmentId,
     session_key: sessionKey,
   };
@@ -1041,18 +1003,96 @@ function completeSession(sent, conv) {
 
 
 // ===== 科目ボタン =====
-document.querySelectorAll('.subject').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.subject').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentSubject = btn.dataset.subject;
-    reviewGapId    = null;
-    assignmentId   = null;
-    history.replaceState(null, '', '/');
-    updateCharPanel(currentSubject);
-    showUnitPicker(currentSubject);
+// 科目の一覧（選んだ学校の科目だけを出す。大学は科目を決めないので出さない）
+const subjectListEl = document.getElementById('subjectList');
+const stageBtn      = document.getElementById('stageBtn');
+
+function renderSubjectList() {
+  const stage = stageInfo(schoolStage);
+  const subjects = stage && stage.purposes.length ? stage.subjects : [];
+  subjectListEl.innerHTML = subjects.map(s =>
+    `<div class="subject" data-subject="${escText(s.id)}" role="button" tabindex="0">${escText(s.label)}</div>`).join('');
+  document.getElementById('subjectLabel').hidden = subjects.length === 0;
+
+  stageBtn.hidden = !stage;
+  if (!stage) return;
+  const purpose = stage.purposes.find(p => p.id === studyPurpose);
+  document.getElementById('stageName').textContent    = stage.label;
+  document.getElementById('stagePurpose').textContent = purpose ? purpose.label : '';
+  stageBtn.setAttribute('aria-label', `学校と目的を変える（今は ${stage.label}${purpose ? '・' + purpose.label : ''}）`);
+}
+
+function setSubject(id) {
+  currentSubject = id;
+  subjectListEl.querySelectorAll('.subject').forEach(b => {
+    const on = b.dataset.subject === id;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    // スマホでは横に並んでいるので、選んでいる科目が隠れていたら見える所まで動かす
+    if (on && subjectListEl.scrollWidth > subjectListEl.clientWidth) {
+      subjectListEl.scrollLeft = b.offsetLeft - subjectListEl.offsetLeft - (subjectListEl.clientWidth - b.offsetWidth) / 2;
+    }
   });
+  updateCharPanel(id);
+}
+
+function chooseSubject(btn) {
+  reviewGapId  = null;
+  assignmentId = null;
+  history.replaceState(null, '', '/');
+  showUnitPicker(btn.dataset.subject);
+}
+subjectListEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.subject');
+  if (btn) chooseSubject(btn);
 });
+subjectListEl.addEventListener('keydown', (e) => {   // キーボードでも選べるように
+  const btn = e.target.closest('.subject');
+  if (btn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); chooseSubject(btn); }
+});
+
+
+// ===== 学校と目的を選ぶ（最初の1回と、「高校・受験」のボタンを押したとき） =====
+function showStagePicker() {
+  beginConversation();
+  reviewGapId  = null;
+  assignmentId = null;
+  history.replaceState(null, '', '/');
+  hintBtn.disabled   = true;
+  revealBtn.disabled = true;
+
+  const buttons = curriculum.stages.filter(s => s.available).map(s => ({
+    label: s.label,
+    pressed: s.id === schoolStage,
+    onClick: () => (s.purposes.length ? showPurposePicker(s) : saveStudy(s.id, null)),
+  }));
+  if (schoolStage) buttons.push({ label: '← 戻る', onClick: () => showUnitPicker(currentSubject) });
+  renderPicker('今、どこで勉強してる？', buttons);
+}
+
+function showPurposePicker(stage) {
+  const buttons = stage.purposes.map(p => ({
+    label: p.label,
+    pressed: stage.id === schoolStage && p.id === studyPurpose,
+    onClick: () => saveStudy(stage.id, p.id),
+  }));
+  buttons.push({ label: '← 戻る', onClick: showStagePicker });
+  renderPicker(`${escText(stage.label)}だね。どっちの勉強をする？`, buttons);
+}
+
+function saveStudy(stage, purpose) {
+  schoolStage  = stage;
+  studyPurpose = purpose;
+  renderSubjectList();
+  showUnitPicker(currentSubject);
+  // 保存に失敗しても、今の画面ではそのまま使える（次に開いたとき、もう一度聞く）
+  fetch('/api/profile/study', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ school_stage: stage, study_purpose: purpose }),
+  }).catch(() => {});
+}
+
+stageBtn.addEventListener('click', showStagePicker);
 
 
 // ===== リセットボタン =====
@@ -1596,21 +1636,7 @@ document.getElementById('guideBtn').addEventListener('click', () => openOnboardi
   });
 })();
 
-// ===== 科目: キーボードでも選べるように・選んでいる科目を読み上げに伝える =====
-document.querySelectorAll('.subject').forEach(el => {
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
-  });
-  el.addEventListener('click', () => {
-    document.querySelectorAll('.subject').forEach(b => b.removeAttribute('aria-current'));
-    el.setAttribute('aria-current', 'true');
-  });
-});
-
-
 // ===== 起動 =====
-applySubjectColor(currentSubject);
-
 // ===== 生まれた年と月（以前からいる生徒に一度だけ聞く。サーバーの minors.py と同じ数え方） =====
 // 誕生月が終わるまでは、まだその歳になっていないとみなす（安全側）
 function ageFromBirth(year, month, today = new Date()) {
@@ -1674,9 +1700,17 @@ let billingEnabled = false;   // 有料プランの案内を出すか（/api/me 
 
 async function init() {
   try {
-    const res = await fetch('/api/me');
+    const [res, listRes] = await Promise.all([fetch('/api/me'), fetch('/api/curriculum').catch(() => null)]);
     if (!res.ok) { window.location.href = '/login'; return; }
     const user = await res.json();
+    if (!listRes || !listRes.ok) {
+      renderPicker('科目の一覧を読み込めませんでした。', [{ label: 'もう一度読み込む', onClick: () => window.location.reload() }]);
+      return;
+    }
+    curriculum   = await listRes.json();
+    schoolStage  = user.school_stage || null;
+    studyPurpose = user.study_purpose || null;
+    renderSubjectList();
     teacherInput.value = user.name;
     billingEnabled = Boolean(user.billing_enabled);
     document.getElementById('userDisplay').textContent = `ログイン中: ${user.name}`;
@@ -1719,13 +1753,7 @@ async function init() {
 
     if (reviewParam || resumeParam) {
       reviewGapId = reviewParam ? (parseInt(reviewParam, 10) || null) : null;
-      const btn = subjectParam && document.querySelector(`.subject[data-subject="${subjectParam}"]`);
-      if (btn) {
-        document.querySelectorAll('.subject').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentSubject = btn.dataset.subject;
-        updateCharPanel(currentSubject);
-      }
+      if (subjectInfo(subjectParam)) setSubject(subjectParam);
     }
 
     if (resumeParam && dateParam) {

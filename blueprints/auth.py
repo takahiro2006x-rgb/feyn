@@ -4,6 +4,7 @@ from flask import Blueprint, current_app, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import core
+import curriculum
 import db
 import minors
 import ratelimit
@@ -303,6 +304,38 @@ def set_birth():
     return jsonify({'ok': True})
 
 
+def _study_choice(user):
+    """保存してある学校と目的。まだ選んでいない・今は選べない学校なら (None, None)（画面でもう一度聞く）"""
+    stage = user['school_stage'] if user else None
+    if stage not in curriculum.available_stages(core.ALLOW_MINORS):
+        return None, None
+    if not curriculum.STAGES[stage]['purposes']:
+        return stage, None
+    purpose = user['study_purpose']
+    return stage, purpose if purpose in curriculum.PURPOSE_LABELS else curriculum.EXAM
+
+
+@auth_bp.route('/api/profile/study', methods=['POST'])
+def set_study():
+    """今どこで（中学・高校・大学）何のために（受験・定期テスト）勉強しているかを保存する。何度でも変えられる"""
+    if not session.get('user_id'):
+        return jsonify({'error': 'ログインしてください'}), 401
+    data = request.get_json(silent=True) or {}
+    stage, purpose = data.get('school_stage'), data.get('study_purpose')
+    if stage not in curriculum.available_stages(core.ALLOW_MINORS):
+        return jsonify({'error': 'その学校は選べません'}), 400
+    purposes = curriculum.STAGES[stage]['purposes']
+    if not purposes:
+        purpose = None      # 大学には目的を聞かない
+    elif purpose not in purposes:
+        return jsonify({'error': '受験か定期テストを選んでください'}), 400
+    with core.get_db() as conn:
+        conn.execute('UPDATE users SET school_stage = ?, study_purpose = ? WHERE id = ?',
+                     (stage, purpose, session['user_id']))
+        conn.commit()
+    return jsonify({'ok': True, 'school_stage': stage, 'study_purpose': purpose})
+
+
 @auth_bp.route('/api/onboarding/complete', methods=['POST'])
 def complete_onboarding():
     """初回の使い方ガイドを見終わった（またはスキップした）ことを記録する"""
@@ -391,7 +424,8 @@ def me():
     today = core.today_jst_str()
     with core.get_db() as conn:
         user = conn.execute(
-            'SELECT role, birth_year, birth_month, security_question, subscription_status, onboarded, subscription_cancel_at '
+            'SELECT role, birth_year, birth_month, security_question, subscription_status, onboarded, subscription_cancel_at, '
+            'school_stage, study_purpose '
             'FROM users WHERE id = ?',
             (session['user_id'],)
         ).fetchone()
@@ -409,6 +443,7 @@ def me():
             (session['user_id'],)
         ).fetchone()['cnt']
     subject_clears = {row['subject']: row['cnt'] for row in rows}
+    school_stage, study_purpose = _study_choice(user)
     return jsonify({
         'id':                    session['user_id'],
         'name':                  session['user_name'],
@@ -419,6 +454,9 @@ def me():
         'needs_birth_info':      minors.needs_birth_info(user),
         # 18歳未満を受け付けていない間の、18歳未満の生徒（新しい会話は始められない）
         'minors_closed':         (not core.ALLOW_MINORS) and minors.is_minor_user(user, core.today_jst()),
+        # 今どこで何のために勉強しているか（まだ選んでいなければ None。チャット画面で聞く）
+        'school_stage':          school_stage,
+        'study_purpose':         study_purpose,
         'billing_enabled':       core.BILLING_ENABLED,
         'total_clears':          sum(subject_clears.values()),
         'subject_clears':        subject_clears,

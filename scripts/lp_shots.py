@@ -227,7 +227,8 @@ def _signup(client, email, name, teacher=False, join=True):
     res = client.post('/api/signup', json=body)
     assert res.status_code == 200, res.get_json()
     with core.get_db() as conn:   # 初回の説明（オンボーディング）は撮影の邪魔なので済みにする
-        conn.execute('UPDATE users SET onboarded = 1 WHERE email = ?', (email,))
+        # 「今、どこで勉強してる？」も答えたことにして、すぐ科目が出るようにする
+        conn.execute("UPDATE users SET onboarded = 1, school_stage = 'high', study_purpose = 'exam' WHERE email = ?", (email,))
         conn.commit()
 
 

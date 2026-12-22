@@ -132,7 +132,6 @@
 
     .summary-value.green  { color: var(--ink); }
     .summary-value.blue   { color: var(--ink); }
-    .summary-value.yellow { color: var(--meter); }
 
     .summary-sub {
       font-size: 14px;
@@ -721,52 +720,7 @@
       updateThemeLabel();
     });
 
-    const SUBJECTS = ['物理', '数学', '英語', '化学', '生物', '国語', '歴史'];
-    const SUBJECT_EMOJIS = { '物理':'', '数学':'', '英語':'', '化学':'', '生物':'', '国語':'', '歴史':'' };
-
-    // アプリ側（script.js）の単元選択と同じ内容。課題アサインの単元プルダウンに使う
-    const UNIT_CURRICULUM = {
-      '物理': {
-        '力学':   ['運動の法則', 'エネルギーと運動量', '円運動・万有引力', '単振動'],
-        '熱力学': ['熱と温度', '気体の性質', '熱力学の法則'],
-        '波動':   ['波の性質', '音', '光'],
-        '電磁気': ['電気', '磁気', '電磁誘導', '交流'],
-        '原子':   ['電子と光', '原子と原子核'],
-      },
-      '数学': {
-        '数学I':   ['数と式', '集合と命題', '二次関数', '図形と計量', 'データの分析'],
-        '数学II':  ['いろいろな式', '図形と方程式', '指数関数・対数関数', '三角関数', '微分・積分の考え方'],
-        '数学III': ['極限', '微分法', '積分法'],
-        '数学A':   ['図形の性質', '場合の数と確率', '数学と人間の活動'],
-        '数学B':   ['数列', '統計的な推測'],
-        '数学C':   ['ベクトル', '平面上の曲線と複素数平面'],
-      },
-      '英語': {
-        '文法':     ['時制', '仮定法', '関係詞', '比較', '不定詞・動名詞・分詞', '受動態', '話法'],
-        '構文・語法': ['倒置・強調・省略', '前置詞・句動詞', '接続詞'],
-      },
-      '化学': {
-        '理論化学': ['物質の構成', '化学結合', '物質量と化学反応式', '酸と塩基', '酸化還元', '化学反応と熱', '電池・電気分解', '反応速度・化学平衡'],
-        '無機化学': ['非金属元素', '金属元素とイオン'],
-        '有機化学': ['炭化水素', 'アルコール・カルボニル化合物', '芳香族化合物', '高分子化合物'],
-      },
-      '生物': {
-        '細胞と分子':   ['細胞の構造', '代謝', '遺伝情報の発現'],
-        '生殖と発生':   ['生殖', '発生のしくみ'],
-        '生物の体内環境': ['恒常性', '免疫'],
-        '生態と進化':   ['生態系', '進化と系統'],
-      },
-      '国語': {
-        '現代文': ['評論の読解', '小説の読解', '随筆の読解'],
-        '古文':   ['古文文法', '古文単語・古典常識'],
-        '漢文':   ['句法', '漢詩'],
-      },
-      '歴史': {
-        '日本史': ['原始・古代', '中世', '近世', '近代', '現代'],
-        '世界史': ['古代文明', '中世', '近世', '近代', '現代'],
-      },
-    };
-
+    let subjectOrder = [];   // 科目の並び（/api/dashboard の subject_order）
     let allStudents = [];
     // viewer: { kind: 'teacher' | 'operator', school, in_default, can_write }（/api/dashboard が返す）
     let viewer = { kind: 'teacher', school: null, in_default: false, can_write: true };
@@ -806,7 +760,7 @@
           ${list.map(sub => `
             <div class="submission-row">
               <span class="submission-info">
-                ${SUBJECT_EMOJIS[sub.subject] || ''} <strong>${escHtml(sub.student_name)}</strong>さんが
+                <strong>${escHtml(sub.student_name)}</strong>さんが
                 「${escHtml(sub.subject)}${sub.unit ? '・' + escHtml(sub.unit) : ''}」の課題を提出しました
               </span>
               <span class="submission-time">${formatDateTime(sub.completed_at)}</span>
@@ -837,8 +791,8 @@
         </div>
         <div class="summary-card">
           <div class="summary-label">最多クリア科目</div>
-          <div class="summary-value yellow">${summary.total_clears > 0 ? SUBJECT_EMOJIS[summary.top_subject] : '—'}</div>
-          <div class="summary-sub">${summary.total_clears > 0 ? summary.top_subject : 'まだデータなし'}</div>
+          <div class="summary-value">${summary.total_clears > 0 ? escHtml(summary.top_subject) : '—'}</div>
+          <div class="summary-sub">${summary.total_clears > 0 ? 'クリア回数がいちばん多い科目' : 'まだデータなし'}</div>
         </div>
       `;
     }
@@ -857,7 +811,7 @@
         } else if (sortKey === 'subscription_status') {
           va = a.subscription_status === 'active' ? 1 : 0;
           vb = b.subscription_status === 'active' ? 1 : 0;
-        } else if (SUBJECTS.includes(sortKey)) {
+        } else if (subjectOrder.includes(sortKey)) {
           va = a.subjects[sortKey] || 0; vb = b.subjects[sortKey] || 0;
         } else {
           va = a.created_at; vb = b.created_at;
@@ -893,12 +847,14 @@
         return `sortable sort-${sortDir}`;
       }
 
-      const headerCells = SUBJECTS.map(s =>
-        `<th class="${thClass(s)}" data-key="${s}">${SUBJECT_EMOJIS[s]} ${s}</th>`
+      // 科目が多いので、だれかがクリアした科目の列だけを出す（全科目は「CSVで書き出す」にある）
+      const shownSubjects = subjectOrder.filter(subj => students.some(s => (s.subjects[subj] || 0) > 0));
+      const headerCells = shownSubjects.map(s =>
+        `<th class="${thClass(s)}" data-key="${escHtml(s)}">${escHtml(s)}</th>`
       ).join('');
 
       const rows = sorted.map(s => {
-        const subjectCells = SUBJECTS.map(subj => {
+        const subjectCells = shownSubjects.map(subj => {
           const cnt = s.subjects[subj] || 0;
           const cls = countBadgeClass(cnt);
           return `<td><span class="count-badge ${cls}">${cnt > 0 ? cnt + '回' : '—'}</span></td>`;
@@ -1086,7 +1042,7 @@
         }
         const rows = data.topics.map(t => `
           <div class="stumble-row">
-            <span class="stumble-topic" title="${escHtml(t.subject)}：${escHtml(t.topic)}">${SUBJECT_EMOJIS[t.subject] || ''} ${escHtml(t.topic)} <small>${escHtml(t.subject)}</small></span>
+            <span class="stumble-topic" title="${escHtml(t.subject)}：${escHtml(t.topic)}">${escHtml(t.topic)} <small>${escHtml(t.subject)}</small></span>
             <div class="dropout-bar"><div class="stumble-fill" style="width:${Number(t.rate)}%; background:${stumbleColor(Number(t.rate))}"></div></div>
             <span class="stumble-count">${Number(t.rate)}%（${Number(t.students)}人 / ${Number(data.total_students)}人）</span>
           </div>`).join('');
@@ -1164,6 +1120,7 @@
       const data = await res.json();
       viewer = data.viewer || viewer;
       allStudents = data.students;
+      subjectOrder = data.subject_order || [];
       if (!viewer.can_write) selectedStudentIds.clear();
       document.getElementById('bulkAssignBtn').hidden = !viewer.can_write;
       document.getElementById('csvLink').href = '/api/dashboard/students.csv' + scopeParam('?');
@@ -1323,7 +1280,7 @@
           <div class="safety-row" data-id="${Number(f.id)}">
             <div class="safety-head">
               <span class="safety-kind">${escHtml(f.label)}</span>
-              <span class="safety-meta">${formatDateTime(f.at)}・${escHtml(f.student_name)}さん（#${Number(f.student_id)}${f.school_name ? '・' + escHtml(f.school_name) : ''}）</span>
+              <span class="safety-meta">${formatDateTime(f.at)}・${escHtml(f.student_name)}さん（#${Number(f.student_id)}${f.school_name ? '・' + escHtml(f.school_name) : ''}）${f.subject ? '・' + escHtml(f.subject) + 'の会話' : ''}</span>
               ${f.reviewed_at ? `<span class="safety-done">${formatDateTime(f.reviewed_at)} に${escHtml(f.reviewer_name || '')}が確認済み</span>` : ''}
             </div>
             <div class="safety-actions">
@@ -1455,11 +1412,43 @@
     }
 
     // ===== 課題アサイン（1人〜複数人まとめて対応） =====
-    function showAssignModal(students) {
+    // 学校ごとの科目と単元（サーバーの curriculum.py）。課題を出すときに一度だけ読み込む
+    let curriculumStages = null;
+    async function loadCurriculumStages() {
+      if (!curriculumStages) {
+        const res = await fetch('/api/curriculum');
+        if (!res.ok) throw new Error('curriculum');
+        // 大学は科目も単元も決めないので、課題には出さない
+        curriculumStages = (await res.json()).stages.filter(s => s.available && s.purposes.length);
+      }
+      return curriculumStages;
+    }
+
+    async function showAssignModal(students) {
+      let stages;
+      try {
+        stages = await loadCurriculumStages();
+      } catch (e) {
+        const failed = document.createElement('div');
+        failed.className = 'modal-overlay';
+        failed.innerHTML = `
+          <div class="modal">
+            <div class="modal-title">科目の一覧を読み込めませんでした</div>
+            <div class="modal-desc">通信の状態を確かめて、もう一度お試しください</div>
+            <button class="modal-close">閉じる</button>
+          </div>`;
+        failed.querySelector('.modal-close').addEventListener('click', () => failed.remove());
+        document.body.appendChild(failed);
+        return;
+      }
+      if (document.querySelector('.modal-overlay')) return;   // 読み込みを待つ間に2回押されたとき
       const overlay = document.createElement('div');
       overlay.className = 'modal-overlay';
 
-      const subjectOptions = SUBJECTS.map(s => `<option value="${s}">${SUBJECT_EMOJIS[s]} ${s}</option>`).join('');
+      // 選んだ生徒が全員同じ学校なら、その学校を最初に選んでおく
+      const studentStages = new Set(students.map(s => (allStudents.find(a => String(a.id) === String(s.id)) || {}).school_stage));
+      const firstStage = stages.find(s => studentStages.size === 1 && studentStages.has(s.id)) || stages.find(s => s.id === 'high') || stages[0];
+      const stageOptions = stages.map(s => `<option value="${escHtml(s.id)}" ${s === firstStage ? 'selected' : ''}>${escHtml(s.label)}</option>`).join('');
       const whoLabel = students.length === 1
         ? `${escHtml(students[0].name)} さん`
         : `選択した${students.length}人（${students.map(s => escHtml(s.name)).join('、')}）`;
@@ -1469,11 +1458,15 @@
           <div class="modal-title">課題を出す</div>
           <div class="modal-desc">${whoLabel}に課題を出します</div>
           <div>
-            <label>科目</label>
-            <select id="assignSubject">${subjectOptions}</select>
+            <label for="assignStage">学校</label>
+            <select id="assignStage">${stageOptions}</select>
           </div>
           <div>
-            <label>単元（任意）</label>
+            <label for="assignSubject">科目</label>
+            <select id="assignSubject"></select>
+          </div>
+          <div>
+            <label for="assignUnit">単元（任意）</label>
             <select id="assignUnit"><option value="">おまかせ（単元指定なし）</option></select>
           </div>
           <div id="assignError" style="font-size:14px; font-weight:700; color:var(--red); min-height:20px;"></div>
@@ -1487,20 +1480,27 @@
 
       const subjectSelect = document.getElementById('assignSubject');
       const unitSelect    = document.getElementById('assignUnit');
+      const stageSelect   = document.getElementById('assignStage');
+      const currentStage  = () => stages.find(s => s.id === stageSelect.value);
+      const currentSubjectInfo = () => currentStage().subjects.find(s => s.id === subjectSelect.value);
+
+      function refreshSubjectOptions() {
+        subjectSelect.innerHTML = currentStage().subjects.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.label)}</option>`).join('');
+        refreshUnitOptions();
+      }
 
       function refreshUnitOptions() {
-        const categories = Object.keys(UNIT_CURRICULUM[subjectSelect.value] || {});
         let options = '<option value="">おまかせ（単元指定なし）</option>';
-        categories.forEach(cat => {
-          const units = UNIT_CURRICULUM[subjectSelect.value][cat];
-          options += `<optgroup label="${escHtml(cat)}">` +
-            units.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('') +
+        currentSubjectInfo().categories.forEach(cat => {
+          options += `<optgroup label="${escHtml(cat.label)}">` +
+            cat.units.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('') +
             `</optgroup>`;
         });
         unitSelect.innerHTML = options;
       }
+      stageSelect.addEventListener('change', refreshSubjectOptions);
       subjectSelect.addEventListener('change', refreshUnitOptions);
-      refreshUnitOptions();
+      refreshSubjectOptions();
 
       document.getElementById('assignCancel').addEventListener('click', () => overlay.remove());
       overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });

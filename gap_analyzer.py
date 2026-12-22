@@ -17,6 +17,7 @@ import json
 from google.genai import types
 
 import ai_config
+import curriculum
 import llm
 import llm_anthropic
 import llm_openai
@@ -116,8 +117,12 @@ def build_analysis_prompt(subject, difficulty, transcript_rows, existing_topics=
 新しい言い回しを作らず、該当するテーマ名を一字一句そのまま topic に使うこと:
 {topics_list}
 """
+    stage_text = ''
+    if curriculum.stage_for(subject, difficulty) == curriculum.MIDDLE:
+        stage_text = ('\n- この学生は中学生。中学で習う範囲で説明できていればよい。'
+                      '高校で習う内容や言葉が出てこないことを、ギャップにしたり減点したりしない')
     return f"""あなたは教育診断の専門家です。
-以下は、学生がAIキャラ「Feyn」に{subject}（{difficulty}レベル）を「教える」ことで学ぶアプリの対話ログです。
+以下は、学生がAIキャラ「Feyn」に{curriculum.prompt_name(subject)}（{difficulty}レベル）を「教える」ことで学ぶアプリの対話ログです。
 学生は「先生役」として説明しています。この学生の知識ギャップを分析してください。
 
 【機械検出済みのシグナル（参考情報。鵜呑みにしない）】
@@ -129,7 +134,7 @@ def build_analysis_prompt(subject, difficulty, transcript_rows, existing_topics=
 - 対話ログに根拠のあるギャップだけを挙げる。推測で水増ししない（0件でもよい、最大3件）
 - evidence には学生の発言をそのまま短く引用する
 - suggested_question は「答えを教えずに考えさせる問い」にする
-- understanding_score: Feynの突っ込みにどこまで自力で答えられたかを重視する（0〜100の整数、トップレベルに1つだけ）
+- understanding_score: Feynの突っ込みにどこまで自力で答えられたかを重視する（0〜100の整数、トップレベルに1つだけ）{stage_text}
 
 【出力形式】
 以下のキーを持つJSONのみを出力すること。キーの省略・追加・入れ子構造の変更はしないこと:

@@ -5,10 +5,19 @@ from datetime import timedelta
 from flask import Blueprint, jsonify, request, session
 
 import core
+import curriculum
 import report
 import tutoring
 
 progress_bp = Blueprint('progress', __name__)
+
+
+@progress_bp.route('/api/curriculum')
+def curriculum_api():
+    """学校ごとの科目と単元の一覧（チャット画面と、先生の課題づくりで使う）"""
+    if not session.get('user_id'):
+        return jsonify({'error': 'ログインしてください'}), 401
+    return jsonify(curriculum.as_json(core.ALLOW_MINORS))
 
 
 @progress_bp.route('/api/assignments')
@@ -114,7 +123,10 @@ def gaps_api():
 
 @progress_bp.route('/api/mypage')
 def mypage_api():
-    """科目別・総合の疑似偏差値と対応する大学レベルの目安を返す"""
+    """科目別・総合の疑似偏差値と対応する大学レベルの目安を返す。
+    - 目安（university）は高校の科目だけ。中学の科目は None（偏差値だけを出す）
+    - 大学は、テーマがばらばらで1つの点数にまとめられないので、出さない
+    - 総合は、高校の科目があれば高校だけ、無ければ中学だけで計算する（中学のころの点数を混ぜない）"""
     if not session.get('user_id'):
         return jsonify({'error': 'ログインしてください'}), 401
 
@@ -129,30 +141,38 @@ def mypage_api():
         ).fetchall()
 
     subjects_result = []
-    scores = []
+    scores = {curriculum.HIGH: [], curriculum.MIDDLE: []}
     for subject in core.SUBJECTS:
+        stage = curriculum.stage_of(subject)
+        if stage not in scores:
+            continue
         s_topics = [dict(r) for r in topic_rows if r['subject'] == subject]
         s_gaps   = [dict(r) for r in gap_rows if r['subject'] == subject]
         score = report.compute_subject_score(s_topics, s_gaps)
         if score is None:
             continue
         hensachi = report.score_to_hensachi(score)
-        scores.append(score)
+        scores[stage].append(score)
         subjects_result.append({
             'subject':    subject,
             'hensachi':   hensachi,
-            'university': report.hensachi_to_university(hensachi),
+            'university': report.hensachi_to_university(hensachi) if stage == curriculum.HIGH else None,
         })
 
     overall = None
-    if scores:
-        overall_hensachi = report.score_to_hensachi(sum(scores) / len(scores))
+    overall_scores = scores[curriculum.HIGH] or scores[curriculum.MIDDLE]
+    if overall_scores:
+        overall_hensachi = report.score_to_hensachi(sum(overall_scores) / len(overall_scores))
         overall = {
             'hensachi':   overall_hensachi,
-            'university': report.hensachi_to_university(overall_hensachi),
+            'university': report.hensachi_to_university(overall_hensachi) if scores[curriculum.HIGH] else None,
+            # 中学と高校の両方の記録があるときだけ、何から計算したかを画面に添える
+            'note': '高校の科目から計算しています' if all(scores.values()) else None,
         }
 
-    return jsonify({'subjects': subjects_result, 'overall': overall})
+    # 大学の記録だけがある人に「まだデータがありません」と出さないため
+    has_university = any(curriculum.stage_of(r['subject']) == curriculum.UNIVERSITY for r in topic_rows)
+    return jsonify({'subjects': subjects_result, 'overall': overall, 'has_university': has_university})
 
 
 @progress_bp.route('/api/gaps/resolve', methods=['POST'])

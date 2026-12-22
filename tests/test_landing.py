@@ -175,6 +175,7 @@ def test_contact_button_uses_the_configured_address(client, monkeypatch):
     import core
     import landing_render
     shown = landing_render.apply_billing(LANDING, core.BILLING_ENABLED)
+    shown = landing_render.apply_minors(shown, core.ALLOW_MINORS)
     shown = landing_render.AI_SERVICE_BLOCK.sub(landing_render.AI_SERVICE_NAMES[core.AI_PROVIDER], shown)
     rest = shown[:shown.index('<!-- CONTACT:START')]
     assert page.startswith(rest)
@@ -225,7 +226,7 @@ def test_forgetting_text_is_not_absolute():
 def test_band_tells_what_the_reader_gets():
     band = LANDING[LANDING.index('<section class="facts"'):]
     band = band[:band.index('</section>')]
-    for text in ['質問で返してくる', '苦手ノートに残る', '1・3・7・14・30日後', '7</em>科目']:
+    for text in ['質問で返してくる', '苦手ノートに残る', '1・3・7・14・30日後', '11</em>科目', '16</em>科目']:
         assert text in band, text
     assert '区分' not in band and '種類' not in band   # 機能の数ではなく、何ができるか
 

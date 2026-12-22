@@ -8,6 +8,7 @@ from datetime import timedelta
 from flask import Blueprint, jsonify, request, session
 
 import core
+import curriculum
 import gap_analyzer
 import llm
 import minors
@@ -15,6 +16,39 @@ import safety
 import tutoring
 
 chat_bp = Blueprint('chat', __name__)
+
+RELOAD_MESSAGE = '画面を読み込み直して、選び直してください。'
+
+
+def _resolve_study(data, subject, unit, fixed):
+    """送られてきた学校・目的・科目・単元を確かめ、(エラー, 試験の種類, 単元) を返す。
+    どれも AI への指示に入るので、一覧（curriculum.py）にあるものだけを受け付ける。
+
+    fixed: 復習・課題なら True（科目と単元はサーバーの記録から決まっている。学校も科目から決まる）"""
+    if subject not in curriculum.SUBJECTS and not fixed:
+        return f'その科目は選べません。{RELOAD_MESSAGE}', None, None
+    stage = data.get('school_stage')
+    purpose = data.get('study_purpose')
+
+    if stage is None:
+        # 学校を送らない、更新前の画面を開いたままの人。試験の種類の文字だけが届く
+        difficulty = data.get('difficulty') or '大学受験'
+        if difficulty not in curriculum.DIFFICULTIES + ('定期テスト',):
+            return f'その試験の種類は選べません。{RELOAD_MESSAGE}', None, None
+        purpose = curriculum.PERIODIC if '定期テスト' in difficulty else curriculum.EXAM
+        if curriculum.stage_of(subject) != curriculum.HIGH or purpose == curriculum.PERIODIC:
+            difficulty = curriculum.difficulty_for(curriculum.stage_of(subject), purpose)
+        return None, difficulty, unit if fixed else tutoring.clean_topic(unit)
+
+    if stage not in curriculum.STAGES:
+        return f'その学校は選べません。{RELOAD_MESSAGE}', None, None
+    if fixed:
+        stage = curriculum.stage_of(subject)
+    elif subject not in curriculum.STAGES[stage]['subjects']:
+        return f'その科目は選べません。{RELOAD_MESSAGE}', None, None
+    elif unit and not curriculum.is_known_unit(subject, unit):
+        return f'その単元は選べません。{RELOAD_MESSAGE}', None, None
+    return None, curriculum.difficulty_for(stage, purpose), unit
 
 
 @chat_bp.route('/api/start', methods=['POST'])
@@ -34,7 +68,6 @@ def start():
 
     data          = request.get_json() or {}
     subject       = data.get('subject', '物理')
-    difficulty    = data.get('difficulty') or '大学受験'
     teacher_name  = data.get('teacher_name', session.get('user_name', '先生'))
     unit          = (data.get('unit') or '').strip() or None
     gap_id        = data.get('gap_id')
@@ -43,17 +76,12 @@ def start():
     photo_mime    = data.get('photo_mime', 'image/jpeg')
     raw_topic     = data.get('topic')
 
-    # 試験の種類は AI への指示に入るので、選択肢にあるものだけを受け付ける（外した「中学受験」も、新しい会話では選べない）
-    if difficulty not in tutoring.DIFFICULTIES:
-        return jsonify({'error': 'その試験の種類は選べません。画面を読み込み直して、選び直してください。'}), 400
-
     # テーマ指定モード: 生徒が「説明したいこと」を自分で入力して始める（写真・復習・課題とは同時に使わない）
     topic = None
     if raw_topic is not None and not (photo_b64 or gap_id or assignment_id):
         topic = tutoring.clean_topic(raw_topic)
         if topic is None:
             return jsonify({'error': f'説明したいことを、{tutoring.TOPIC_MAX_LENGTH}文字以内で入力してください。'}), 400
-        unit = topic   # 会話ログの見出しに、何を説明したかが出るようにする
 
     # 写真モード: 自分が今解いている問題の写真をアップロードして、それについて質問してもらう
     photo_bytes = None
@@ -69,7 +97,6 @@ def start():
             return jsonify({'error': '画像の読み込みに失敗しました。もう一度試してください。'}), 400
         if len(photo_bytes) > 8 * 1024 * 1024:
             return jsonify({'error': '画像サイズが大きすぎます（8MBまで）。'}), 400
-        unit = '写真の問題'
 
     # 復習モード: 過去に特定した知識ギャップを狙い撃ちする
     # （解決済みでも忘却曲線の「復習どき」に再挑戦できるよう、statusでは弾かない）
@@ -98,6 +125,22 @@ def start():
         subject = assignment['subject']
         unit    = assignment['unit']
 
+    study_error, difficulty, unit = _resolve_study(data, subject, unit, fixed=bool(gap or assignment))
+    if study_error:
+        return jsonify({'error': study_error}), 400
+    stage = curriculum.stage_of(subject)
+    # 中学生は全員18歳未満なので、18歳未満を受け付けていない間は、復習や課題からでも中学の会話は始められない
+    if stage not in curriculum.available_stages(core.ALLOW_MINORS):
+        return jsonify({'error': '中学の内容は、今はまだ選べません。'}), 403
+    # 会話ログの見出しに、何を説明したかが出るようにする
+    if photo_bytes:
+        unit = tutoring.PHOTO_UNIT
+    elif topic:
+        unit = topic
+    # 大学は科目も単元も無いので、テーマか写真が無いと、何を質問すればよいか決まらない
+    if stage == curriculum.UNIVERSITY and not unit:
+        return jsonify({'error': '説明したいことを入力してください。'}), 400
+
     session_key = f"{session['user_id']}_{subject}"
     if photo_bytes:
         instruction = tutoring.build_photo_instruction(subject, difficulty, teacher_name)
@@ -110,7 +153,7 @@ def start():
         kickoff     = tutoring.build_topic_kickoff(topic)
     else:
         instruction = tutoring.build_instruction(subject, difficulty, teacher_name, unit=unit)
-        kickoff     = tutoring.build_kickoff(subject, unit=unit)
+        kickoff     = tutoring.build_kickoff(subject, unit=unit, difficulty=difficulty)
 
     # 入力のチェックがすべて通ってから、AIを呼ぶ直前にライフを消費する
     limit_error = core.check_and_consume_life(session['user_id'])
@@ -461,6 +504,19 @@ def complete():
     return jsonify({'ok': True, 'analysis': analysis, 'labels': tutoring.GAP_TYPE_LABELS})
 
 
+def _session_stage(session_key):
+    sess = core.chat_sessions[session_key]
+    return curriculum.stage_for(sess.get('subject', ''), sess.get('difficulty', ''))
+
+
+# 「答えを見る」の説明を、だれに分かるように書くか
+_REVEAL_LEVEL = {
+    curriculum.MIDDLE: '中学生にも分かるように、中学で習う内容と言葉だけを使って',
+    curriculum.HIGH: '高校生にも分かるように',
+    curriculum.UNIVERSITY: 'その分野を学び始めた大学生にも分かるように',
+}
+
+
 @chat_bp.route('/api/hint', methods=['POST'])
 def hint():
     if not session.get('user_id'):
@@ -479,7 +535,7 @@ def hint():
         '生徒はこの質問にどう答えればいいか困っています。'
         '答えそのものや説明は絶対に言わないでください。考えるきっかけになるキーワードを1〜2つだけ、'
         '短い言葉で提示してください（例:「浮力」「エネルギー保存」）。文章での説明はしないこと。\n'
-        + tutoring.SAFETY_RULES
+        + tutoring.safety_rules(_session_stage(session_key))
     )
     conv_id = core.chat_sessions[session_key].get('conv_id')
     result = core.generate_once(instruction, f'Feynの質問: {question}', 'hint', conv_id=conv_id)
@@ -500,15 +556,16 @@ def reveal():
         return jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400
 
     subject  = core.chat_sessions[session_key].get('subject', '')
+    stage    = _session_stage(session_key)
     question = core.get_last_feyn_message(session_key)
     if not question:
         return jsonify({'error': '答えを表示できる質問がまだありません。'}), 400
 
     instruction = (
-        f'あなたは{subject}の先生です。キャラクターの演技はせず、素直な解説者として答えてください。'
-        '生徒からの質問に対して、高校生にも分かるように3〜4文程度で簡潔に説明してください。'
+        f'あなたは{curriculum.prompt_name(subject)}の先生です。キャラクターの演技はせず、素直な解説者として答えてください。'
+        f'生徒からの質問に対して、{_REVEAL_LEVEL[stage]}3〜4文程度で簡潔に説明してください。'
         '数式を書くときは必ずLaTeX記法にして、インラインは $ で、独立した式は $$ で囲んでください。\n'
-        + tutoring.SAFETY_RULES
+        + tutoring.safety_rules(stage)
     )
     conv_id = core.chat_sessions[session_key].get('conv_id')
     result = core.generate_once(instruction, f'次の質問に答えてください: {question}', 'reveal', conv_id=conv_id)

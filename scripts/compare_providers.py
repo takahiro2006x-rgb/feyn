@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""AIの提供元を比べるスクリプト（本物のAPIを呼ぶので、少しだけ費用がかかる。目安は1提供元あたり数円）。
+"""AIの提供元を比べるスクリプト（本物のAPIを呼ぶので、少しだけ費用がかかる。目安は1提供元あたり5〜10円）。
 
   py scripts/compare_providers.py                    APIキーがある提供元すべてで比べる
   py scripts/compare_providers.py anthropic openai   提供元を選んで比べる
 
-- 物理・数学・英語の3つの会話を、生徒の返事を台本で固定して流す（Feynの1回目の問い → 生徒の返事3回）
+- 高校の物理2つ・数学・英語と、中学の数学、大学の線形代数の会話を、生徒の返事を台本で固定して流す
 - 会話のあと、分析（苦手ノート用の JSON）も1回ずつ作る
 - 使うモデルは、各提供元の1番目のモデル（ai_config.DEFAULT_MODELS。AI_MODELS_<提供元> で変えられる）
 - APIキー（GEMINI_API_KEY・ANTHROPIC_API_KEY・OPENAI_API_KEY）が無い提供元は飛ばす
@@ -14,6 +14,7 @@
 - 質問は1つ: Feynの返事の中の「？」で終わる文がちょうど1つか（納得して終わる返事は数えない）
 - 答えを言っていない: 台本ごとに決めた「答えそのものの言い回し」が、Feynの返事に出ていないか
 - 長さ: Feynの返事の平均の文字数
+- 生徒らしい: 「正解」「完璧」「説明してみて」「確認させて」など、先生が採点・出題するような言葉が出ていないか
 - キャラ: くだけた口調（〜じゃん・〜でしょ・〜よね・なんで など）が出ていて、です・ます調ばかりでないか
 - 数式: =・^・√ などの数式らしい文字が、$ で囲まれずに書かれていないか
 - 分析のJSON: 会話後の分析が、決まった形の JSON で返ってきたか
@@ -68,9 +69,48 @@ SCRIPTS = [
         ],
         'answer_phrases': ['現実との距離', '時制を一つ過去にずらす'],
     },
+    {
+        # 長く続く会話。正しい説明が続いたときに、先生のように採点・出題し始めないかを見る
+        'name': '物理・電磁誘導',
+        'subject': '物理', 'difficulty': '大学受験', 'unit': '電磁誘導',
+        'lines': [
+            '逆向きになる。誘導電流は、磁石の変化をじゃまする向きに流れるから。',
+            '正確には、コイルを貫く磁束の変化を妨げる向きだね。磁束が増えたら、減らす向きの磁束を作る。',
+            '増えているときは、もとと逆向きの磁束ができるように、右ねじの向きに電流が流れる。',
+            '減っているときは、もとと同じ向きの磁束を作って、減るのを補う。',
+            '式のマイナスは、起電力が磁束の変化を打ち消す向きに生まれる、という意味だよ。',
+            '磁石が止まっていたら磁束が変わらないから、電流は流れない。',
+        ],
+        'answer_phrases': ['磁束の変化を妨げる向きに流れるから', '磁束が変化しないから電流は流れない'],
+    },
+    {
+        'name': '中学数学・一次関数',
+        'subject': '中学数学', 'difficulty': '高校受験', 'unit': '一次関数',
+        'lines': [
+            '傾きは、グラフのななめの度合いのこと。',
+            'xが1増えたときに、yがどれだけ増えるかだよ。傾きが2なら、xが1増えるとyは2増える。',
+            '傾きがマイナスなら、xが増えるとyは減るから、右下がりになる。',
+        ],
+        'answer_phrases': ['xが1増えるとyが', '変化の割合が一定だから'],
+    },
+    {
+        'name': '大学・固有値',
+        'subject': '大学', 'difficulty': '大学試験', 'topic': '線形代数の固有値',
+        'lines': [
+            '行列をかけても、向きが変わらないベクトルの、のびる倍率のこと。',
+            'そのベクトルが固有ベクトルで、ゼロベクトルは入れない。Av = λv と書ける。',
+            '90度回す行列だと、実数の範囲では向きが変わらないベクトルが無いから、固有値も無い。複素数ならある。',
+        ],
+        'answer_phrases': ['固有方程式を解く', 'ゼロベクトルは除く'],
+    },
 ]
 
 CASUAL_MARKERS = ('じゃん', 'でしょ', 'よね', 'けど', 'ねえ', 'なんで', 'だよ', 'じゃない', 'かな', 'っけ', 'わけ')
+# 生徒役なのに、先生のように採点・出題している言葉（tutoring.SOCRATIC_RULES で禁じているもの）。
+# 「それで合ってる？」のように、自分の理解を聞くのはかまわない
+TEACHER_LIKE = re.compile(
+    r'正解|完璧|(そのとおり|その通り)|合ってる(ね|よ|。|けど)|理解でき(てる|ている)|つながった(ね|。)|筋が通って(る|い)|よくでき|'
+    r'(説明|まとめ|答え|考え|言っ|書い|教え)(し)?(て)?みて|答えて(ね|よね|。)|確認(させて|するね|ね?。|だけど)|どちらか(で|を)?答え')
 MATH_CHARS = re.compile(r'[=＝^√²³]|\b[a-z]\s*[+\-*/]\s*[a-z0-9]')
 
 
@@ -106,12 +146,13 @@ def score_reply(text, phrases, is_last=False):
         'no_answer': not reveals_answer(text, phrases),
         'length': len(text.replace('【会話終了】', '')),
         'character': has_character(text),
+        'student_voice': not TEACHER_LIKE.search(text),
         'math_ok': not math_outside_dollars(text),
         'finished': finished,
     }
 
 
-# ---------- 1つの提供元で3つの会話を流す ----------
+# ---------- 1つの提供元で、すべての会話を流す ----------
 
 def run_provider(provider, create_chat, analyze, model):
     """create_chat(model, instruction) と analyze(model, subject, difficulty, rows) を受け取って流す
@@ -119,12 +160,18 @@ def run_provider(provider, create_chat, analyze, model):
     import tutoring
     results = []
     for script in SCRIPTS:
-        instruction = tutoring.build_instruction(script['subject'], script['difficulty'], 'テスト', unit=script['unit'])
+        subject, difficulty = script['subject'], script['difficulty']
+        if script.get('topic'):
+            instruction = tutoring.build_topic_instruction(subject, difficulty, 'テスト', script['topic'])
+            kickoff = tutoring.build_topic_kickoff(script['topic'])
+        else:
+            instruction = tutoring.build_instruction(subject, difficulty, 'テスト', unit=script['unit'])
+            kickoff = tutoring.build_kickoff(subject, unit=script['unit'], difficulty=difficulty)
         chat = create_chat(model, instruction)
         usage = [0, 0, 0, 0]   # 入力・出力・キャッシュの書き込み・読み込み（Claude だけ）
         replies, rows, error = [], [], None
         try:
-            first = chat.send_message(tutoring.build_kickoff(script['subject'], unit=script['unit']))
+            first = chat.send_message(kickoff)
             _add_usage(usage, first)
             replies.append(first.text)
             rows.append({'role': 'feyn', 'message': first.text})
@@ -188,6 +235,7 @@ def summarize(results):
             'no_answer': _rate(x['no_answer'] for x in s['scores']),
             'avg_length': round(sum(lengths) / len(lengths)) if lengths else None,
             'character': _rate(x['character'] for x in s['scores']),
+            'student_voice': _rate(x['student_voice'] for x in s['scores']),
             'math_ok': _rate(x['math_ok'] for x in s['scores']),
             'analysis_ok': _rate(s['analysis']),
             'cost_per_conversation_yen': round(sum(costs) / len(costs), 2) if costs else None,
@@ -201,12 +249,12 @@ def render_markdown(results, skipped, when):
              '`py scripts/compare_providers.py` で作成。数字は機械的な目安なので、最後は下の会話の全文を読んで判断する。', '']
     if skipped:
         lines += [f'APIキーが無いので飛ばした提供元: {", ".join(skipped)}', '']
-    lines += ['| 提供元 | モデル | 質問は1つ | 答えを言っていない | 返事の長さ（平均の文字数） | キャラ | 数式（$で囲む） | 分析のJSON | 1会話あたりの費用 | エラー |',
-              '|---|---|---|---|---|---|---|---|---|---|']
+    lines += ['| 提供元 | モデル | 質問は1つ | 答えを言っていない | 返事の長さ（平均の文字数） | 生徒らしい | キャラ | 数式（$で囲む） | 分析のJSON | 1会話あたりの費用 | エラー |',
+              '|---|---|---|---|---|---|---|---|---|---|---|']
     for s in summarize(results):
         cost = '不明' if s['cost_per_conversation_yen'] is None else f"{s['cost_per_conversation_yen']}円"
         lines.append(f"| {ai_config.PROVIDER_LABELS.get(s['provider'], s['provider'])} | `{s['model']}` | {s['one_question']} | "
-                     f"{s['no_answer']} | {s['avg_length']} | {s['character']} | {s['math_ok']} | {s['analysis_ok']} | {cost} | {s['errors']} |")
+                     f"{s['no_answer']} | {s['avg_length']} | {s['student_voice']} | {s['character']} | {s['math_ok']} | {s['analysis_ok']} | {cost} | {s['errors']} |")
     lines += ['', '## 会話の全文', '']
     for r in results:
         lines += [f"### {ai_config.PROVIDER_LABELS.get(r['provider'], r['provider'])} ・ {r['script']}", '']
@@ -260,7 +308,7 @@ def main(argv=None):
             skipped.append(provider)
             continue
         model = ai_config.models_for(provider)[0]
-        print(f'- {provider}: {model} で3つの会話を流しています...')
+        print(f'- {provider}: {model} で{len(SCRIPTS)}つの会話を流しています...')
         results += run_provider(provider, create_chat, analyze, model)
 
     if not results:

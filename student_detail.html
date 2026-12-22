@@ -374,6 +374,11 @@
       return title;
     }
 
+    // 数式の入力欄（MathLive）だけの書き方。KaTeX は知らないので、そのままだと赤い文字で出てしまう
+    const MATHLIVE_MACROS = {
+      '\\differentialD': 'd', '\\capitalDifferentialD': 'D',
+      '\\exponentialE': 'e', '\\imaginaryI': 'i', '\\imaginaryJ': 'j',
+    };
     const MATH_DELIMITERS = [
       { left: '$$', right: '$$', display: true },
       { left: '\\[', right: '\\]', display: true },
@@ -382,7 +387,7 @@
     ];
     function renderMath(el) {
       if (window.renderMathInElement) {
-        renderMathInElement(el, { delimiters: MATH_DELIMITERS, throwOnError: false });
+        renderMathInElement(el, { delimiters: MATH_DELIMITERS, throwOnError: false, macros: { ...MATHLIVE_MACROS } });
       }
     }
 

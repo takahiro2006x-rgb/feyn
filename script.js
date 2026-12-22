@@ -166,9 +166,21 @@ const KATEX_DELIMITERS = [
   { left: '\\(', right: '\\)', display: false },
 ];
 
+// 数式の入力欄（MathLive）だけの書き方。KaTeX は知らないので、そのままだと赤い文字で出てしまう
+const MATHLIVE_MACROS = {
+  '\\differentialD': 'd', '\\capitalDifferentialD': 'D',
+  '\\exponentialE': 'e', '\\imaginaryI': 'i', '\\imaginaryJ': 'j',
+};
+// 送る前に、ふつうの LaTeX に直す（AIにも、会話の記録にも、ふつうの書き方で残るように）
+function plainLatex(latex) {
+  return Object.entries(MATHLIVE_MACROS).reduce(
+    (s, [from, to]) => s.replace(new RegExp('(\\\\[a-zA-Z]+)?' + from.replace('\\', '\\\\') + '(?![a-zA-Z])\\s*', 'g'),
+      (_, before) => (before ? `${before} ${to}` : to)), latex);   // \cdot などの直後では、くっつかないように空ける
+}
+
 function renderMath(el) {
   if (window.renderMathInElement) {
-    renderMathInElement(el, { delimiters: KATEX_DELIMITERS, throwOnError: false });
+    renderMathInElement(el, { delimiters: KATEX_DELIMITERS, throwOnError: false, macros: { ...MATHLIVE_MACROS } });
   }
 }
 
@@ -1303,7 +1315,7 @@ mathField.addEventListener('keydown', (e) => {
 });
 mathInsertBtn.addEventListener('click', () => {
   // 未入力のプレースホルダーはKaTeXが解釈できないので取り除く
-  const latex = mathField.value.trim().replace(/\\placeholder\{\}/g, '');
+  const latex = plainLatex(mathField.value.trim().replace(/\\placeholder\{\}/g, ''));
   if (latex) insertAtCursor(`$${latex}$`);
   closeMathModal();
 });

@@ -669,6 +669,11 @@
 
     // ===== 学習のきろくタブ =====
     // 一覧は会話ごとの見出しだけを20件ずつ読み込み、中身はカードを開いたときに取りに行く
+    // 数式の入力欄（MathLive）だけの書き方。KaTeX は知らないので、そのままだと赤い文字で出てしまう
+    const MATHLIVE_MACROS = {
+      '\\differentialD': 'd', '\\capitalDifferentialD': 'D',
+      '\\exponentialE': 'e', '\\imaginaryI': 'i', '\\imaginaryJ': 'j',
+    };
     const MATH_DELIMITERS = [
       { left: '$$', right: '$$', display: true },
       { left: '\\[', right: '\\]', display: true },
@@ -796,7 +801,7 @@
         });
       }
       if (window.renderMathInElement) {
-        renderMathInElement(body, { delimiters: MATH_DELIMITERS, throwOnError: false });
+        renderMathInElement(body, { delimiters: MATH_DELIMITERS, throwOnError: false, macros: { ...MATHLIVE_MACROS } });
       }
     }
 

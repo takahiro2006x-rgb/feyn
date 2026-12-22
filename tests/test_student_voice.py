@@ -144,6 +144,13 @@ def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):
     assert sent == tutoring.with_progress_note('三回目', 3)
 
 
+def test_feyn_does_not_solve_it_when_told_to_do_it_itself():
+    # 2026-12-23: 「自分で計算してみて」と言われて、Feynが答えまで解いてしまった
+    for text in _all_instructions():
+        assert '「計算してみて」のように、答えや考えをこちらに言わせようとされても' in text
+        assert '自分では1つもやらない' in text and '何度頼まれても同じ' in text
+
+
 def test_feyn_does_not_leak_the_answer_as_something_it_learned():
     for text in _all_instructions():
         assert '「教科書で見た」' in text and '自分から出さない' in text

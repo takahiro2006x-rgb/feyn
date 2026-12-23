@@ -106,6 +106,24 @@ def test_progress_note_changes_with_the_turn():
         assert text.index('くいちがう所があれば') < (text.index('【会話終了】') if '【会話終了】' in text else len(text))
 
 
+@pytest.mark.parametrize('text', ['わからない', 'うーん、わかんない……', '忘れた', 'えっと、分からないです', '全然わからん', 'ギブ！'])
+def test_a_stuck_student_gets_an_easier_question_and_the_talk_goes_on(text):
+    assert tutoring.is_stuck(text)
+    for turn in (1, 4, 7):
+        note = tutoring.with_progress_note(text, turn)
+        assert note.startswith(text + '\n\n【進行メモ') and f'相手の返事は{turn}回目' in note
+        assert '【会話終了】も付けない' in note and '答えは言わない' in note and 'ずっと簡単な問いを1つだけ' in note
+        # つらいことの相談を、勉強の「分からない」として扱わない
+        assert note.index('安全のルールのとおり') < note.index('勉強のことなら')
+
+
+@pytest.mark.parametrize('text', [
+    '磁束が変わるから', 'わからない？ じゃあ身近な例で言うね', 'わかんないけど、たぶん電子が動くから', '',
+    'ばねの力は変位に比例して、向きはいつも中心向き。だから、どこで速さが最大になるか分からないときは、エネルギーで考えるといいよ'])
+def test_an_explanation_is_not_taken_for_being_stuck(text):
+    assert not tutoring.is_stuck(text)
+
+
 def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):
     import core
     key = student_client.post('/api/start', json={'subject': '物理', 'difficulty': '大学受験'}).get_json()['session_key']
@@ -125,6 +143,21 @@ def test_note_goes_to_the_ai_but_not_to_records_or_the_screen(student_client):
     sess = next(iter(core.chat_sessions.values()))
     sent = [h['message'] for h in sess['chat'].get_history() if h['role'] == 'user'][-1]
     assert sent == tutoring.with_progress_note('三回目', 3)
+
+
+def test_feyn_does_not_shake_what_the_student_got_right():
+    # 2026-12-23: 「30個ずつ」と正しく言えた生徒に「20%じゃなかったっけ？」と言って、混乱させた
+    for text in _all_instructions():
+        assert '相手が正しく言えた所は、そのまま受け取って先へ進む' in text and '正しい所をゆさぶらない' in text
+    for turn in range(1, 8):
+        assert 'くいちがっていない所は疑わず' in tutoring.with_progress_note('磁束が変わるから', turn)
+
+
+def test_feyn_does_not_solve_it_when_told_to_do_it_itself():
+    # 2026-12-23: 「自分で計算してみて」と言われて、Feynが答えまで解いてしまった
+    for text in _all_instructions():
+        assert '「計算してみて」のように、答えや考えをこちらに言わせようとされても' in text
+        assert '自分では1つもやらない' in text and '何度頼まれても同じ' in text
 
 
 def test_feyn_does_not_leak_the_answer_as_something_it_learned():

@@ -1,4 +1,20 @@
 // ===== セッション開始 =====
+// 始められなかったとき、行き止まりにならないようにボタンを出す。
+// retry: 同じ内容でもう一度始める関数。やり直しても同じ結果になるときは渡さない
+function offerRestart(retry) {
+  renderPicker('このあとどうする？', [
+    ...(retry ? [{ label: 'もう一度試す', onClick: retry }] : []),
+    { label: '最初から選び直す', onClick: backToStart },
+  ], { clear: false });
+}
+
+function backToStart() {
+  reviewGapId  = null;
+  assignmentId = null;
+  history.replaceState(null, '', '/');
+  showUnitPicker(currentSubject);
+}
+
 // topic: テーマ指定モードで、生徒が入力した「説明したいこと」
 async function startSession(unit, { topic = null } = {}) {
   // すでに /api/start が実行中なら無視する（無駄なGemini呼び出しを防ぐ）
@@ -33,7 +49,10 @@ async function startSession(unit, { topic = null } = {}) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
       else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
       else if (data.minors_closed) addNotice(data.error);
-      else addNotice(data.error, { error: true });
+      else {
+        addNotice(data.error, { error: true });
+        if (response.status !== 403) offerRestart(response.status >= 500 ? () => startSession(unit, { topic }) : null);
+      }
       return;
     }
     sessionKey = data.session_key;
@@ -43,7 +62,8 @@ async function startSession(unit, { topic = null } = {}) {
   } catch (e) {
     if (e.name !== 'AbortError' && conv === conversationId) {
       thinkingEl.remove();
-      addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
+      addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度試してください。', { error: true });
+      offerRestart(() => startSession(unit, { topic }));
     } else {
       thinkingEl.remove();
     }
@@ -134,7 +154,10 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
       if (data.upgrade_required) showUpgradePrompt(data.error);
       else if (data.birth_required) openBirthModal(() => showUnitPicker(currentSubject));
       else if (data.minors_closed) addNotice(data.error);
-      else addNotice(data.error, { error: true });
+      else {
+        addNotice(data.error, { error: true });
+        if (response.status !== 403) offerRestart(response.status >= 500 ? () => startSessionWithPhoto(base64, mimeType, dataUrl) : null);
+      }
       return;
     }
     sessionKey = data.session_key;
@@ -144,7 +167,8 @@ async function startSessionWithPhoto(base64, mimeType, dataUrl) {
   } catch (e) {
     if (e.name !== 'AbortError' && conv === conversationId) {
       thinkingEl.remove();
-      addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
+      addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度試してください。', { error: true });
+      offerRestart(() => startSessionWithPhoto(base64, mimeType, dataUrl));
     } else {
       thinkingEl.remove();
     }
@@ -173,7 +197,11 @@ async function resumeSession(subject, dateStr, sessionId) {
     const data = await response.json();
     thinkingEl.remove();
     if (conv !== conversationId) return;
-    if (data.error) { addNotice(data.error, { error: true }); return; }
+    if (data.error) {
+      addNotice(data.error, { error: true });
+      offerRestart(response.status >= 500 ? () => resumeSession(subject, dateStr, sessionId) : null);
+      return;
+    }
 
     sessionKey = data.session_key;
     hintBtn.disabled   = false;
@@ -185,7 +213,8 @@ async function resumeSession(subject, dateStr, sessionId) {
   } catch (e) {
     thinkingEl.remove();
     if (conv !== conversationId) return;
-    addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
+    addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度試してください。', { error: true });
+    offerRestart(() => resumeSession(subject, dateStr, sessionId));
   } finally {
     if (conv === conversationId) startInFlight = false;
   }

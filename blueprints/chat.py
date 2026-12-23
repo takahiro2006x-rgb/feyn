@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """チュータリングの本体API（開始・対話・再開・完了・ヒント・答え）"""
 import base64
+import re
 import threading
 import time
 import uuid
@@ -19,6 +20,46 @@ import tutoring
 chat_bp = Blueprint('chat', __name__)
 
 RELOAD_MESSAGE = '画面を読み込み直して、選び直してください。'
+
+# 1回に送れる説明の長さ。ふつうの説明は数百文字。教科書を丸ごと貼るような長文は、
+# そのあとの返事のたびにAIの費用がかかり続けるので止める
+MESSAGE_MAX_LENGTH = 5000
+
+# ===== 会話の鍵（session_key） =====
+# 「ユーザー_科目_会話のID」。会話ごとに違う鍵にして、同じ科目を2つのタブで開いても会話が混ざらないようにする。
+# （更新前の画面が持っている「ユーザー_科目」だけの鍵では、その日の最後の会話を続ける）
+_CONV_KEY_RE = re.compile(r'(.+)_([0-9a-f]{12})')
+# 1人あたり、メモリに置いておく会話の数。はみ出した会話は、続きが届いたときに記録から戻す
+SESSIONS_PER_USER = 5
+
+
+def _session_key(user_id, subject, conv_id):
+    return f'{user_id}_{subject}_{conv_id}' if conv_id else f'{user_id}_{subject}'
+
+
+def _remember_session(session_key, sess):
+    """会話をメモリに置く。同じ人の古い会話は、増えすぎないように下ろす"""
+    core.chat_sessions.pop(session_key, None)   # 入れ直して、一番新しい会話として並べる
+    core.chat_sessions[session_key] = sess
+    prefix = f"{session['user_id']}_"
+    mine = [k for k in list(core.chat_sessions) if k.startswith(prefix)]
+    for old in mine[:-SESSIONS_PER_USER]:
+        core.chat_sessions.pop(old, None)
+
+
+def _find_session(session_key):
+    """鍵の会話を返す。メモリに無ければ（サーバーの再起動など）記録から戻す。他人の会話や無い会話なら None"""
+    if not isinstance(session_key, str) or not session_key.startswith(f"{session['user_id']}_"):
+        return None
+    sess = core.chat_sessions.get(session_key)
+    if sess is not None:
+        return sess
+    matched = _CONV_KEY_RE.fullmatch(session_key)
+    base_key, conv_id = matched.groups() if matched else (session_key, None)
+    restored = core.restore_chat_session(base_key, session['user_id'], session.get('user_name', '先生'), conv_id=conv_id)
+    if restored is None:
+        return None
+    return core.chat_sessions.setdefault(session_key, restored)   # 同時に届いた送り直しと、同じ会話を使う
 
 
 def _resolve_study(data, subject, unit, fixed):
@@ -142,7 +183,6 @@ def start():
     if stage == curriculum.UNIVERSITY and not unit:
         return jsonify({'error': '説明したいことを入力してください。'}), 400
 
-    session_key = f"{session['user_id']}_{subject}"
     if photo_bytes:
         instruction = tutoring.build_photo_instruction(subject, difficulty, teacher_name)
         kickoff     = tutoring.build_photo_kickoff()
@@ -200,7 +240,8 @@ def start():
             return jsonify({'error': '本日のAPI利用上限に達しました。'}), 429
         return jsonify({'error': 'AIサーバーが混み合っています。少し待ってからもう一度試してください。'}), 503
 
-    core.chat_sessions[session_key] = {
+    session_key = _session_key(session['user_id'], subject, conv_id)
+    _remember_session(session_key, {
         'chat':        chat,
         'model':       used_model,
         'instruction': instruction,
@@ -215,7 +256,7 @@ def start():
         'done':          False,  # Feynが【会話終了】を出したらTrueになる
         'user_turns':    0,      # 生徒が返信した回数（turns と違って3で止めない。利用状況の計測用）
         'lock':          threading.Lock(),  # 同じ会話の発言を1つずつ処理する（/api/chat）
-    }
+    })
 
     # 見守りの目印（【見守り:…】）は生徒に見せず、要確認として記録する
     reply, flags = safety.extract(tutoring.plain(response.text or ''))
@@ -298,28 +339,22 @@ def chat():
     if not session.get('user_id'):
         return jsonify({'error': 'ログインしてください'}), 401
 
-    data        = request.get_json()
-    message     = data.get('message', '')
-    session_key = data.get('session_key') or ''
+    data    = request.get_json() or {}
+    message = data.get('message')
     # 発言の番号。送り直しのときは前と同じ番号が届く（更新前の画面は送ってこない）
     message_id  = data.get('message_id')
     if not isinstance(message_id, str) or not 0 < len(message_id) <= MESSAGE_ID_MAX_LENGTH:
         message_id = None
 
-    if not message:
+    if not isinstance(message, str) or not message.strip():
         return jsonify({'error': 'メッセージが空です'}), 400
+    if len(message) > MESSAGE_MAX_LENGTH:
+        return jsonify({'error': f'1回に送れるのは{MESSAGE_MAX_LENGTH}文字までです。短く分けて送ってください。'}), 400
 
-    # 他人のセッションキーを指定できないようにする
-    if not session_key.startswith(f"{session['user_id']}_"):
+    sess = _find_session(data.get('session_key'))
+    if sess is None:
         return jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400
 
-    if session_key not in core.chat_sessions:
-        restored = core.restore_chat_session(session_key, session['user_id'], session.get('user_name', '先生'))
-        if restored is None:
-            return jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400
-        core.chat_sessions.setdefault(session_key, restored)   # 同時に届いた送り直しと、同じ会話を使う
-
-    sess = core.chat_sessions[session_key]
     if not sess['lock'].acquire(timeout=SAME_CONVERSATION_WAIT):
         return jsonify({'error': 'AIサーバーが混み合っています。'}), 503
     try:
@@ -443,14 +478,14 @@ def resume():
     if already_done:
         return jsonify({'error': 'この学習はすでに完了しています'}), 400
 
-    session_key = f"{session['user_id']}_{subject}"
-    restored = core.restore_chat_session(session_key, session['user_id'], teacher_name,
+    restored = core.restore_chat_session(_session_key(session['user_id'], subject, None), session['user_id'], teacher_name,
                                           target_date=target_date, conv_id=conv_id)
     if restored is None:
         return jsonify({'error': '再開する学習が見つかりません'}), 404
 
-    core.chat_sessions[session_key] = restored
     resolved_conv_id = restored.get('conv_id')
+    session_key = _session_key(session['user_id'], subject, resolved_conv_id)
+    _remember_session(session_key, restored)
 
     with core.get_db() as conn:
         if resolved_conv_id:
@@ -554,6 +589,17 @@ def complete():
     return jsonify({'ok': True, 'analysis': analysis, 'labels': tutoring.GAP_TYPE_LABELS})
 
 
+def _open_session():
+    """ヒント・答えを出す会話の (鍵, エラー応答)"""
+    session_key = (request.get_json() or {}).get('session_key')
+    sess = _find_session(session_key)
+    if sess is None:
+        return None, (jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400)
+    if sess.get('done'):
+        return None, (jsonify({'error': 'この会話はもう終わっています。新しい会話を始めてください。'}), 400)
+    return session_key, None
+
+
 def _session_stage(session_key):
     sess = core.chat_sessions[session_key]
     return curriculum.stage_for(sess.get('subject', ''), sess.get('difficulty', ''))
@@ -572,9 +618,9 @@ def hint():
     if not session.get('user_id'):
         return jsonify({'error': 'ログインしてください'}), 401
 
-    session_key = request.get_json().get('session_key') or ''
-    if not session_key.startswith(f"{session['user_id']}_") or session_key not in core.chat_sessions:
-        return jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400
+    session_key, error = _open_session()
+    if error:
+        return error
 
     question = core.get_last_feyn_message(session_key)
     if not question:
@@ -601,9 +647,9 @@ def reveal():
     if not session.get('user_id'):
         return jsonify({'error': 'ログインしてください'}), 401
 
-    session_key = request.get_json().get('session_key') or ''
-    if not session_key.startswith(f"{session['user_id']}_") or session_key not in core.chat_sessions:
-        return jsonify({'error': 'セッションが見つかりません。リロードしてください。'}), 400
+    session_key, error = _open_session()
+    if error:
+        return error
 
     subject  = core.chat_sessions[session_key].get('subject', '')
     stage    = _session_stage(session_key)

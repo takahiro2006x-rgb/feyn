@@ -58,6 +58,20 @@ document.getElementById('birthSave').addEventListener('click', async () => {
 });
 
 
+// ===== 戻るボタンで戻ってきたとき =====
+// ブラウザは、離れたときの画面をそのまま出すことがある（スマホの Safari など）。
+// ログアウトしたあとや別の人がログインしたあとに、前の人の会話が見えたままにならないようにする
+let myId = null;
+window.addEventListener('pageshow', async (e) => {
+  if (!e.persisted) return;
+  const res = await fetch('/api/me').catch(() => null);
+  if (!res) return;   // 通信が切れているだけ
+  if (!res.ok) window.location.replace('/login');
+  else if ((await res.json()).id !== myId) window.location.replace('/');
+});
+
+
+// ===== 初期化 =====
 let billingEnabled = false;   // 有料プランの案内を出すか（/api/me の billing_enabled）
 
 async function init() {
@@ -65,6 +79,7 @@ async function init() {
     const [res, listRes] = await Promise.all([fetch('/api/me'), fetch('/api/curriculum').catch(() => null)]);
     if (!res.ok) { window.location.href = '/login'; return; }
     const user = await res.json();
+    myId = user.id;
     if (!listRes || !listRes.ok) {
       renderPicker('科目の一覧を読み込めませんでした。', [{ label: 'もう一度読み込む', onClick: () => window.location.reload() }]);
       return;

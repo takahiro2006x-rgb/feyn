@@ -92,11 +92,6 @@ stageBtn.addEventListener('click', showStagePicker);
 
 
 // ===== リセットボタン =====
-resetBtn.addEventListener('click', () => {
-  reviewGapId  = null;
-  assignmentId = null;
-  history.replaceState(null, '', '/');
-  showUnitPicker(currentSubject);
-});
+resetBtn.addEventListener('click', backToStart);
 
 

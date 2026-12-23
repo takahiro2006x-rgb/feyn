@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """/api/start, /api/chat, /api/resume, /api/complete, /api/hint, /api/reveal のテスト。
 ライフ制（無料プランの回数制限）の挙動もここで検証する。"""
+import re
+
 import core
 from conftest import FakeChatSession
 
@@ -18,7 +20,7 @@ def test_start_succeeds_and_returns_session_key(student_client):
     data = resp.get_json()
     assert resp.status_code == 200
     assert data['reply'] == FakeChatSession.default_reply
-    assert data['session_key'].endswith('_物理')
+    assert re.fullmatch(r'\d+_物理_[0-9a-f]{12}', data['session_key'])   # 会話ごとに違う鍵
 
 
 def test_free_student_is_blocked_after_max_lives_used(student_client, monkeypatch):

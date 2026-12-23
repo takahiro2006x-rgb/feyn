@@ -76,14 +76,29 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 
 // ===== 自動ログアウト（30分操作がなければログアウトする） =====
 const AUTO_LOGOUT_MS = 30 * 60 * 1000;
+// ログインはタブどうしで共通なので、最後に操作した時刻も端末に置いて共有する
+// （放っておいたタブが、別のタブで使っている人までログアウトさせないように。マイページなどの画面も同じ所に書く）
+const LAST_ACTIVE_KEY = 'feynLastActive';
 let autoLogoutTimer = null;
+let lastActiveSaved = 0;
 
 function resetAutoLogoutTimer() {
+  const now = Date.now();
+  if (now - lastActiveSaved > 10000) {   // マウスが動くたびには書かない
+    lastActiveSaved = now;
+    localStorage.setItem(LAST_ACTIVE_KEY, now);
+  }
+  waitForAutoLogout(AUTO_LOGOUT_MS);
+}
+
+function waitForAutoLogout(ms) {
   if (autoLogoutTimer) clearTimeout(autoLogoutTimer);
   autoLogoutTimer = setTimeout(async () => {
+    const left = AUTO_LOGOUT_MS - (Date.now() - Number(localStorage.getItem(LAST_ACTIVE_KEY)));
+    if (left > 0) { waitForAutoLogout(left); return; }   // 別のタブで使っている
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
     window.location.href = '/login?timeout=1';
-  }, AUTO_LOGOUT_MS);
+  }, ms);
 }
 
 ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll'].forEach(evt => {

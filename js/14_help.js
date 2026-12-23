@@ -24,9 +24,9 @@ hintBtn.addEventListener('click', async () => {
     if (conv !== conversationId) return;
     addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
   } finally {
-    if (conv === conversationId) {
-      hintBtn.disabled   = false;
-      revealBtn.disabled = false;
+    if (conv === conversationId) {   // 待つ間に会話が終わっていたら、押せないままにする
+      hintBtn.disabled   = conversationOver;
+      revealBtn.disabled = conversationOver;
     }
   }
 });
@@ -64,9 +64,9 @@ revealBtn.addEventListener('click', async () => {
     if (conv !== conversationId) return;
     addNotice('接続エラーが発生しました。通信の状態を確かめて、もう一度送ってください。', { error: true });
   } finally {
-    if (conv === conversationId) {
-      hintBtn.disabled   = false;
-      revealBtn.disabled = false;
+    if (conv === conversationId) {   // 待つ間に会話が終わっていたら、押せないままにする
+      hintBtn.disabled   = conversationOver;
+      revealBtn.disabled = conversationOver;
     }
   }
 });

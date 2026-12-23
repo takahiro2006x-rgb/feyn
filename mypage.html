@@ -1117,6 +1117,12 @@
     const initialTab = initialParams.get('tab') || 'hensachi';
     activateTab(initialTab);
     handleCheckoutRedirect(initialParams).then(loadPlan);
+    // 戻るボタンで戻ってきたとき、離れたときの古い画面（ログアウト前の画面など）を見せない
+    window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
+    // この画面を使っている間は、別のタブのチャットに自動ログアウトさせない（script.js の「自動ログアウト」）
+    ['mousemove', 'keydown', 'touchstart', 'scroll'].forEach((name) => {
+      document.addEventListener(name, () => localStorage.setItem('feynLastActive', Date.now()), { passive: true });
+    });
   </script>
 </body>
 </html>

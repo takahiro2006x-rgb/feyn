@@ -16,11 +16,20 @@ function messageIdFor(conv, text) {
   return unsent.id;
 }
 
+let notStartedNotice = null;   // 続けて押しても、同じ案内を並べない
+
 async function sendMessage() {
   // 聞き取り中なら止める（止めた後に届く認識結果で、送った文章が入力欄に戻らないようにする）
   if (micActive) stopVoiceInput();
   const text = textarea.value.trim();
-  if (!text || isBusy || !sessionKey) return;
+  if (!text || isBusy || startInFlight) return;
+  if (!sessionKey) {
+    // 何も言わないと、送信ボタンが壊れているように見える
+    if (!notStartedNotice || !notStartedNotice.isConnected) {
+      notStartedNotice = addNotice('まだ会話が始まっていません。先に、教える内容を上から選んでね。書いた文は、入力欄に残っています。');
+    }
+    return;
+  }
 
   // 返事を待つ間に科目や会話が変わってもよいように、送ったときの値を覚えておく
   const conv = conversationId;
@@ -66,8 +75,7 @@ async function sendMessage() {
     } else if (data.error && data.error.includes('もう終わっています')) {
       // Feynが納得した返事が、通信切れで届いていなかったとき。完了の処理が抜けないように、ここで行う
       setXP(100);
-      hintBtn.disabled   = true;
-      revealBtn.disabled = true;
+      endConversation();
       addNotice('Feynはもう納得していて、この会話は終わっています。新しい会話を始めてね。');
       completeSession(sent, conv);
     } else if (data.error) {
@@ -84,8 +92,7 @@ async function sendMessage() {
       playXPSound();
       if (data.is_done) {
         setExpression('happy');
-        hintBtn.disabled   = true;
-        revealBtn.disabled = true;
+        endConversation();
       }
       addMessage('feyn', data.reply);
       if (data.is_done) {

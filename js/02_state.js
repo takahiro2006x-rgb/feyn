@@ -22,10 +22,12 @@ let assignmentId   = null;  // 先生からの課題セッション中は課題I
 // 違えば「前の会話の返事」なので、今の画面には出さない。
 // （sessionKey は「ユーザー＋科目」で決まり、同じ科目でやり直すと同じ値になるので、見分けるのには使えない）
 let conversationId = 0;
+let conversationOver = false;   // Feynが納得して終わった。ヒントと答えは、もう使えない
 
 // 画面を新しい会話（または単元選び）に切り替える。前の会話の返事を待っていても、すぐ操作できるようにする
 function beginConversation() {
   conversationId += 1;
+  conversationOver = false;
   sessionKey    = null;
   startInFlight = false;
   isBusy        = false;
@@ -33,6 +35,12 @@ function beginConversation() {
   resetXP();
   setExpression('normal');
   return conversationId;
+}
+
+function endConversation() {
+  conversationOver   = true;
+  hintBtn.disabled   = true;
+  revealBtn.disabled = true;
 }
 
 // Feynのアイコン（LPのロゴと同じ、緑の丸に角帽）

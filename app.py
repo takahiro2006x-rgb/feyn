@@ -1,8 +1,10 @@
 import os
+import re
 from datetime import timedelta
 from urllib.parse import urlparse
 
 from flask import Flask, jsonify, request
+from flask.json.provider import DefaultJSONProvider
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import core
@@ -33,7 +35,31 @@ def load_secret_key(environ, is_production):
 # RenderはRENDER=trueを設定する
 IS_PRODUCTION = core.is_production()
 
+
+# 半分に切れた絵文字（サロゲートの片方だけ）と、改行・タブ以外の目に見えない制御文字。
+# 記録するときにエラーになる（\x00 は本番のPostgresが受け付けない）ので、届いた時点で取り除く
+_UNSTORABLE_RE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]')
+
+
+def _storable(value):
+    if isinstance(value, str):
+        return _UNSTORABLE_RE.sub('', value)
+    if isinstance(value, list):
+        return [_storable(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _storable(v) for k, v in value.items()}
+    return value
+
+
+class StorableJSONProvider(DefaultJSONProvider):
+    """画面から届いたJSONを読むとき、記録できない文字を取り除く"""
+
+    def loads(self, s, **kwargs):
+        return _storable(super().loads(s, **kwargs))
+
+
 app = Flask(__name__)
+app.json = StorableJSONProvider(app)
 app.secret_key = load_secret_key(os.environ, IS_PRODUCTION)
 # ブラウザを閉じるたびに再ログインを求めないよう、ログインセッションを30日間保持する
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)

@@ -290,3 +290,13 @@ def test_landing_mentions_middle_school_only_when_it_is_open():
     high = curriculum.STAGES['high']['subjects']
     listed = re.search(r'高校は、(.+?)の11科目です', closed).group(1).split('・')
     assert sorted(listed) == sorted(high) and len(high) == 11
+
+
+def test_middle_school_units_that_were_missing_from_the_guidelines_can_be_chosen():
+    """学習指導要領に項目があるのに、一覧から抜けていた単元（docs/curriculum-check-2026-12-23.md）"""
+    import curriculum
+    for subject, category, unit in [('中学数学', '1年', '多数回の試行と確率'),
+                                    ('中学理科', '2年・生物と地学', '自然の恵みと気象災害'),
+                                    ('中学理科', '3年・生物と地学', '自然環境の保全と科学技術の利用')]:
+        assert unit in curriculum.STAGES['middle']['subjects'][subject]['units'][category]
+        assert curriculum.is_known_unit(subject, unit)

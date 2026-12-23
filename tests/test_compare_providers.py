@@ -50,7 +50,7 @@ def test_run_provider_and_report():
     assert first['input_tokens'] == 4 * 1000 + 500 and first['output_tokens'] == 4 * 50 + 100
     assert first['cost_yen'] is not None
     summary = cp.summarize(results)[0]
-    assert summary['provider'] == 'anthropic' and summary['analysis_ok'] == '3/3'
+    assert summary['provider'] == 'anthropic' and summary['analysis_ok'] == f'{len(cp.SCRIPTS)}/{len(cp.SCRIPTS)}'
     md = cp.render_markdown(results, ['openai'], '2026-12-10 10:00')
     assert '| 提供元 | モデル | 質問は1つ |' in md and 'Anthropic Claude' in md and '飛ばした提供元: openai' in md
 
